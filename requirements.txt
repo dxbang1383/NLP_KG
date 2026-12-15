@@ -1,0 +1,24 @@
+# Core Deep Learning & NLP
+torch>=2.2.0
+numpy>=1.26.0
+PyYAML>=6.0.1
+tqdm>=4.66.0
+
+# Dataset & Tokenization
+datasets>=2.19.0
+tokenizers>=0.19.0
+
+# Pretrained LLM Fine-tuning (Part 2)
+transformers>=4.44.0
+peft>=0.12.0
+accelerate>=0.33.0
+trl>=0.10.0
+bitsandbytes>=0.43.0; platform_system == "Linux"
+
+# Evaluation, Knowledge Graph & Visualization
+networkx>=3.2
+matplotlib>=3.8.0
+pandas>=2.2.0
+
+# Testing
+pytest>=8.0.0
