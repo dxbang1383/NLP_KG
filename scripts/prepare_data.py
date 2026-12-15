@@ -1,23 +1,43 @@
-"""Sample CLI script: download WebNLG+ 2020 and prepare data/processed/{train,val,test}.jsonl.
+"""Script dòng lệnh (CLI): tải WebNLG+ 2020 (tiếng Anh) và tạo data/processed/{train,val,test}.jsonl.
 
-Usage:
+Cách chạy:
     python scripts/prepare_data.py --config configs/transformer.yaml
+    python scripts/prepare_data.py --config configs/transformer.yaml --force-download
 """
 
 import argparse
+import sys
 from pathlib import Path
+
+# Thêm thư mục gốc dự án vào sys.path để import được package `src` khi chạy trực tiếp từ `scripts/`
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.data import prepare_from_config
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Prepare WebNLG+ 2020 Text-to-Triples dataset.")
-    parser.add_argument("--config", type=Path, default=Path("configs/transformer.yaml"), help="Path to YAML config.")
+    """Đọc các tham số dòng lệnh truyền vào script."""
+    parser = argparse.ArgumentParser(description="Tải và chuẩn hóa tập dữ liệu WebNLG+ 2020 (Text -> Triples).")
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path("configs/transformer.yaml"),
+        help="Đường dẫn tới file cấu hình YAML.",
+    )
+    parser.add_argument(
+        "--force-download",
+        action="store_true",
+        help="Tải lại file JSON gốc kể cả khi đã có sẵn trong data/raw/.",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    # TODO: call pipeline function from src.data using args.config
-    raise NotImplementedError(f"Implement data preparation in src/data.py (config={args.config})")
+    # Chạy toàn bộ pipeline tải dữ liệu, đảo chiều Text -> Triples và lưu thống kê stats.json
+    prepare_from_config(config_path=args.config, force_download=args.force_download)
 
 
 if __name__ == "__main__":
