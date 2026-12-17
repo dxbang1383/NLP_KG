@@ -38,6 +38,13 @@ from src.evaluate import (
 from src.kg import build_knowledge_graph
 from src.utils import RunTimer, get_hardware_info, set_seed
 
+try:
+    import torch
+
+    _HAS_TORCH = True
+except ImportError:
+    _HAS_TORCH = False
+
 
 class TestSerialization(unittest.TestCase):
     """Kiểm thử chuyển đổi bộ ba <-> chuỗi văn bản."""
@@ -228,6 +235,92 @@ class TestKnowledgeGraphAndUtils(unittest.TestCase):
         hw = get_hardware_info()
         self.assertIn("os", hw)
         self.assertIn("cpu_count", hw)
+
+
+@unittest.skipUnless(_HAS_TORCH, "Cần cài PyTorch để chạy unit test cho Transformer (Bài 1).")
+class TestTransformerFromScratch(unittest.TestCase):
+    """Kiểm thử kiến trúc Transformer tự cài đặt: Causal Mask, Padding Mask, Base/Improved và Decoding."""
+
+    def _make_small_model(self, variant: str = "base"):
+        from src.transformer.model import TransformerConfig, TransformerSeq2Seq
+
+        if variant == "base":
+            cfg = TransformerConfig(
+                vocab_size=64,
+                n_enc_layers=2,
+                n_dec_layers=2,
+                d_model=32,
+                n_heads=4,
+                d_ff=64,
+                dropout=0.0,
+                pos_encoding="sinusoidal",
+                norm_type="layernorm",
+                norm_first=False,
+                ffn_type="relu",
+                tie_embeddings=False,
+            )
+        else:
+            cfg = TransformerConfig(
+                vocab_size=64,
+                n_enc_layers=2,
+                n_dec_layers=2,
+                d_model=32,
+                n_heads=4,
+                d_ff=64,
+                dropout=0.0,
+                pos_encoding="rope",
+                norm_type="rmsnorm",
+                norm_first=True,
+                ffn_type="swiglu",
+                tie_embeddings=True,
+            )
+        return TransformerSeq2Seq(cfg)
+
+    def test_causal_mask_no_future_leakage(self) -> None:
+        """Thay đổi token cuối ở `tgt_in` tuyệt đối KHÔNG được làm thay đổi logits ở các vị trí trước đó."""
+        for variant in ("base", "improved"):
+            torch.manual_seed(42)
+            model = self._make_small_model(variant).eval()
+            src = torch.randint(3, 60, (2, 8))
+            tgt = torch.randint(3, 60, (2, 6))
+            tgt_mod = tgt.clone()
+            tgt_mod[:, -1] = (tgt_mod[:, -1] + 5) % 55 + 3
+
+            logits_1 = model(src, tgt)
+            logits_2 = model(src, tgt_mod)
+            self.assertEqual(logits_1.shape, (2, 6, 64))
+            self.assertTrue(
+                torch.allclose(logits_1[:, :-1, :], logits_2[:, :-1, :], atol=1e-5),
+                f"Causal mask bị rò rỉ tương lai ở variant={variant}!",
+            )
+
+    def test_padding_mask_zeros_pad_attention(self) -> None:
+        """Trọng số Attention tại các cột `<pad>` (id=0) phải bằng 0."""
+        torch.manual_seed(42)
+        model = self._make_small_model("base").eval()
+        src = torch.randint(3, 60, (2, 8))
+        src[:, -2:] = 0  # 2 vị trí cuối là <pad>
+        _ = model.encode(src)
+        attn = model.encoder_layers[0].self_attn.last_attn
+        self.assertIsNotNone(attn)
+        self.assertLess(attn[:, :, :, -2:].abs().max().item(), 1e-6)
+
+    def test_backward_and_decoding(self) -> None:
+        """Kiểm tra lan truyền ngược (gradient flow) + Greedy & Beam Search decoding."""
+        for variant in ("base", "improved"):
+            torch.manual_seed(42)
+            model = self._make_small_model(variant).train()
+            src = torch.randint(3, 60, (2, 8))
+            tgt = torch.randint(3, 60, (2, 6))
+            logits = model(src, tgt)
+            logits.sum().backward()
+
+            greedy_out = model.greedy_decode(src, max_new_tokens=5)
+            beam_out = model.beam_search_decode(src, beam_size=2, max_new_tokens=5)
+            self.assertEqual(len(greedy_out), 2)
+            self.assertEqual(len(beam_out), 2)
+            self.assertTrue(all(1 <= len(seq) <= 5 for seq in greedy_out))
+            self.assertTrue(all(1 <= len(seq) <= 5 for seq in beam_out))
 
 
 if __name__ == "__main__":
