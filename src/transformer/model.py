@@ -162,13 +162,14 @@ def scaled_dot_product_attention(
     Tính điểm và softmax trên float32 rồi ép ngược về `v.dtype` để tránh tràn số `-1e9` khi bật FP16 trên T4.
     """
     d_k = q.size(-1)
-    scores = torch.matmul(q.float(), k.float().transpose(-2, -1)) / math.sqrt(d_k)
+    with torch.amp.autocast(device_type=q.device.type, enabled=False):
+        scores = torch.matmul(q.float(), k.float().transpose(-2, -1)) / math.sqrt(d_k)
 
-    if mask is not None:
-        scores = scores.masked_fill(~mask.bool(), -1e9)
+        if mask is not None:
+            scores = scores.masked_fill(~mask.bool(), -1e9)
 
-    attn_weights = torch.softmax(scores, dim=-1)
-    attn_weights = torch.nan_to_num(attn_weights, nan=0.0).to(dtype=v.dtype)
+        attn_weights = torch.softmax(scores, dim=-1)
+        attn_weights = torch.nan_to_num(attn_weights, nan=0.0).to(dtype=v.dtype)
 
     if dropout is not None:
         attn_weights = dropout(attn_weights)
@@ -381,20 +382,22 @@ class TransformerSeq2Seq(nn.Module):
         """Sinh chuỗi tự hồi quy Greedy theo batch: mỗi bước chọn 1 token xác suất cao nhất."""
         self.eval()
         device = src_ids.device
+        use_amp = device.type == "cuda"
         batch_size = src_ids.size(0)
-        memory, src_mask = self.encode(src_ids)
+        with torch.amp.autocast(device_type=device.type, enabled=use_amp):
+            memory, src_mask = self.encode(src_ids)
 
-        ys = torch.full((batch_size, 1), self.cfg.bos_id, dtype=torch.long, device=device)
-        finished = torch.zeros(batch_size, dtype=torch.bool, device=device)
+            ys = torch.full((batch_size, 1), self.cfg.bos_id, dtype=torch.long, device=device)
+            finished = torch.zeros(batch_size, dtype=torch.bool, device=device)
 
-        for _ in range(min(max_new_tokens, self.cfg.max_target_len)):
-            logits = self.decode(ys, memory, src_mask)
-            next_token = logits[:, -1, :].argmax(dim=-1)
-            next_token = torch.where(finished, torch.full_like(next_token, self.cfg.eos_id), next_token)
-            ys = torch.cat([ys, next_token.unsqueeze(1)], dim=1)
-            finished = finished | (next_token == self.cfg.eos_id)
-            if finished.all():
-                break
+            for _ in range(min(max_new_tokens, self.cfg.max_target_len)):
+                logits = self.decode(ys, memory, src_mask)
+                next_token = logits[:, -1, :].argmax(dim=-1)
+                next_token = torch.where(finished, torch.full_like(next_token, self.cfg.eos_id), next_token)
+                ys = torch.cat([ys, next_token.unsqueeze(1)], dim=1)
+                finished = finished | (next_token == self.cfg.eos_id)
+                if finished.all():
+                    break
 
         return [seq[1:].tolist() for seq in ys]
 
@@ -412,7 +415,9 @@ class TransformerSeq2Seq(nn.Module):
             return self.greedy_decode(src_ids, max_new_tokens=max_new_tokens)
 
         device = src_ids.device
-        memory_batch, src_mask_batch = self.encode(src_ids)
+        use_amp = device.type == "cuda"
+        with torch.amp.autocast(device_type=device.type, enabled=use_amp):
+            memory_batch, src_mask_batch = self.encode(src_ids)
         max_steps = min(max_new_tokens, self.cfg.max_target_len)
         results: List[List[int]] = []
 
@@ -431,11 +436,12 @@ class TransformerSeq2Seq(nn.Module):
 
                 cur_seqs = torch.stack([beams[i][0] for i in active_indices], dim=0)
                 k_act = cur_seqs.size(0)
-                logits = self.decode(
-                    cur_seqs,
-                    mem.expand(k_act, -1, -1),
-                    s_mask.expand(k_act, -1, -1, -1),
-                )
+                with torch.amp.autocast(device_type=device.type, enabled=use_amp):
+                    logits = self.decode(
+                        cur_seqs,
+                        mem.expand(k_act, -1, -1),
+                        s_mask.expand(k_act, -1, -1, -1),
+                    )
                 log_probs = F.log_softmax(logits[:, -1, :].float(), dim=-1)
                 top_logp, top_ids = torch.topk(log_probs, k=beam_size, dim=-1)
 
