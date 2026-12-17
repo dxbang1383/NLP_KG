@@ -1,27 +1,78 @@
-"""Sample CLI script: train and run inference for Part 1 (Transformer) or Part 2 (LLM < 3B).
+"""Script dòng lệnh (CLI): chạy huấn luyện & sinh dự đoán cho Bài 1 (transformer) hoặc Bài 2 (llm).
 
-Usage:
+Cách chạy Bài 1 (Transformer từ đầu):
     python scripts/run_train.py --task transformer --config configs/transformer.yaml --variant base
-    python scripts/run_train.py --task llm --config configs/llm.yaml --variant sft_base
+    python scripts/run_train.py --task transformer --config configs/transformer.yaml --variant improved
+    # Smoke test nhanh 1 epoch với 64 mẫu:
+    python scripts/run_train.py --task transformer --config configs/transformer.yaml --variant base --epochs 1 --max-samples 64
 """
 
 import argparse
+import sys
 from pathlib import Path
+
+# Thêm thư mục gốc dự án vào sys.path để import được package `src`
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run training and prediction for NLP_KG.")
-    parser.add_argument("--task", choices=["transformer", "llm"], required=True, help="Which track to run.")
-    parser.add_argument("--config", type=Path, required=True, help="Path to YAML config file.")
-    parser.add_argument("--variant", type=str, default="base", help="Config profile (e.g., base, sft_base, improved).")
+    parser = argparse.ArgumentParser(description="Chạy huấn luyện và suy luận cho NLP_KG.")
+    parser.add_argument(
+        "--task",
+        choices=["transformer", "llm"],
+        required=True,
+        help="Chọn hướng chạy: 'transformer' (Bài 1) hoặc 'llm' (Bài 2).",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        required=True,
+        help="Đường dẫn tới file YAML cấu hình (configs/transformer.yaml hoặc configs/llm.yaml).",
+    )
+    parser.add_argument(
+        "--variant",
+        type=str,
+        default="base",
+        help="Profile cấu hình cần chạy (VD: base / improved cho Bài 1; sft_base / improved cho Bài 2).",
+    )
+    parser.add_argument(
+        "--epochs",
+        type=int,
+        default=None,
+        help="Ghi đè số epoch trong file YAML (tiện khi test nhanh).",
+    )
+    parser.add_argument(
+        "--max-samples",
+        type=int,
+        default=None,
+        help="Giới hạn số mẫu tối đa để smoke test nhanh trên CPU/GPU.",
+    )
+    parser.add_argument(
+        "--skip-predict",
+        action="store_true",
+        help="Chỉ train và lưu checkpoint, bỏ qua bước sinh dự đoán val/test.",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    # TODO: dispatch to src.transformer.train or src.llm.train_sft / src.llm.train_improved
+    if args.task == "transformer":
+        from src.transformer.train import run_training
+
+        run_training(
+            config_path=args.config,
+            variant=args.variant,
+            epochs_override=args.epochs,
+            max_samples=args.max_samples,
+            skip_predict=args.skip_predict,
+        )
+        return
+
     raise NotImplementedError(
-        f"Implement training entrypoint for task={args.task}, variant={args.variant} (config={args.config})"
+        f"Phần huấn luyện Bài 2 (task=llm, variant={args.variant}) sẽ được TV2/TV3 nối vào đây."
     )
 
 
