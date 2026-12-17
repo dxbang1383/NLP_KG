@@ -42,7 +42,7 @@ _TAGGED_TRIPLE_RE = re.compile(
 
 
 def parse_raw_triple(triple_str: str) -> Triple:
-    """Tách chuỗi bộ ba gốc của WebNLG dạng 'subject | predicate | object' thành tuple (s, p, o)."""
+    """ Tách chuỗi bộ ba gốc của WebNLG dạng 'subject | predicate | object' thành tuple (s, p, o). """
     parts = [part.strip() for part in triple_str.split(" | ")]
     if len(parts) != 3 or any(not p for p in parts):
         raise ValueError(f"Chuỗi bộ ba WebNLG không hợp lệ: {triple_str!r}")

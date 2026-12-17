@@ -1,39 +1,38 @@
-# Part 2 (50%): Pretrained LLM (< 3B params) Supervised Fine-Tuning & Post-SFT Improvement
-seed: 42
+# Cấu hình Bài 2: Fine-tuning Pretrained LLM (< 3B tham số)
+seed: 42                          # Seed ngẫu nhiên cố định để tái lập kết quả
 
 data:
-  processed_dir: "data/processed"
-  serialization: "tagged"
-  max_seq_length: 512
+  processed_dir: "data/processed" # Thư mục chứa train/val/test.jsonl dùng chung
+  serialization: "tagged"         # Định dạng chuỗi bộ ba: <subj> S <rel> P <obj> O <sep> ...
+  max_seq_length: 512             # Tổng độ dài tối đa của [Prompt + Đáp án]
 
 model:
-  # Must be < 3B parameters (e.g., Qwen/Qwen2.5-1.5B-Instruct, meta-llama/Llama-3.2-1B-Instruct, google/gemma-2-2b-it)
-  pretrained_name: "Qwen/Qwen2.5-1.5B-Instruct"
-  load_in_4bit: true
+  pretrained_name: "Qwen/Qwen2.5-1.5B-Instruct" # Model pretrained < 3B (hoặc Llama-3.2-1B, Gemma-2-2B...)
+  load_in_4bit: true              # Nén trọng số gốc xuống 4-bit (QLoRA) để tiết kiệm VRAM
 
 sft_base:
-  peft_method: "lora" # lora | full
-  lora_r: 16
-  lora_alpha: 32
-  lora_dropout: 0.05
-  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
-  completion_only_loss: true # Compute loss strictly on target triples response
-  epochs: 3
-  batch_size: 4
-  grad_accum_steps: 8
-  learning_rate: 2.0e-4
-  warmup_ratio: 0.05
-  bf16: true
-  decoding: { do_sample: false, num_beams: 1, max_new_tokens: 256 }
+  peft_method: "lora"             # Phương pháp fine-tune: lora | full
+  lora_r: 16                      # Rank của ma trận LoRA
+  lora_alpha: 32                  # Hệ số nhân cập nhật LoRA (thường = 2 * lora_r)
+  lora_dropout: 0.05              # Dropout trong nhánh LoRA
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"] # Các lớp Linear gắn LoRA
+  completion_only_loss: true      # Chỉ tính loss trên phần bộ ba trả lời (mask -100 phần prompt)
+  epochs: 3                       # Số vòng huấn luyện
+  batch_size: 4                   # Số mẫu mỗi bước trên GPU
+  grad_accum_steps: 8             # Số bước cộng dồn gradient (batch hiệu dụng = 4 * 8 = 32)
+  learning_rate: 2.0e-4           # Tốc độ học cho LoRA
+  warmup_ratio: 0.05              # Tỷ lệ số bước đầu dùng để warmup LR
+  bf16: true                      # Dùng bfloat16 (tự đổi sang fp16 nếu chạy GPU T4)
+  decoding: { do_sample: false, num_beams: 1, max_new_tokens: 256 } # Sinh greedy (không random), tối đa 256 token
 
 improved:
-  method: "grpo" # grpo | dpo
-  num_generations: 4
-  beta: 0.04
-  reward_weights: { triple_f1: 0.7, format_valid: 0.2, exact_set: 0.1 }
-  epochs: 1
-  batch_size: 2
-  grad_accum_steps: 8
-  learning_rate: 5.0e-5
-  bf16: true
-  decoding: { do_sample: false, num_beams: 4, max_new_tokens: 256 }
+  method: "grpo"                  # Hậu huấn luyện cải tiến sau SFT: grpo | dpo
+  num_generations: 4              # Số đáp án sinh ra cho mỗi câu trong 1 nhóm GRPO
+  beta: 0.04                      # Hệ số phạt KL giữ mô hình gần bản SFT gốc
+  reward_weights: { triple_f1: 0.7, format_valid: 0.2, exact_set: 0.1 } # Trọng số hàm thưởng (F1, đúng format, khớp toàn bộ)
+  epochs: 1                       # Số vòng hậu huấn luyện RL
+  batch_size: 2                   # Số mẫu mỗi bước (giảm để tránh hết VRAM)
+  grad_accum_steps: 8             # Cộng dồn gradient (batch hiệu dụng = 2 * 8 = 16)
+  learning_rate: 5.0e-5           # Tốc độ học nhỏ để tinh chỉnh nhẹ sau SFT
+  bf16: true                      # Dùng bf16 (hoặc fp16 trên T4)
+  decoding: { do_sample: false, num_beams: 4, max_new_tokens: 256 } # Sinh Beam Search 4 nhánh
