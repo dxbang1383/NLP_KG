@@ -246,6 +246,9 @@ def predict_split(
                     "parse_ok": parse_ok,
                 }
             )
+        done = len(predictions)
+        if done % (batch_size * 5) == 0 or done == len(records):
+            print(f"[predict] {Path(split_jsonl).stem}: {done}/{len(records)} mẫu ...", flush=True)
 
     out_path = save_jsonl(predictions, out_pred_path)
     print(f"[predict] Đã xuất {len(predictions)} dự đoán ({strategy}) ra {out_path}")

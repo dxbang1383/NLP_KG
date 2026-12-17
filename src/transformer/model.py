@@ -484,25 +484,27 @@ class TransformerSeq2Seq(nn.Module):
         """Sinh chuỗi tự hồi quy kiểu Greedy theo cả batch (nhanh trên GPU)."""
         self.eval()
         device = src_ids.device
+        use_amp = device.type == "cuda"
         batch_size = src_ids.size(0)
-        memory, src_mask = self.encode(src_ids)
+        with torch.amp.autocast(device_type=device.type, enabled=use_amp):
+            memory, src_mask = self.encode(src_ids)
 
-        # Khởi tạo chuỗi đích với 1 token `<bos>` cho mọi câu trong batch
-        ys = torch.full((batch_size, 1), self.cfg.bos_id, dtype=torch.long, device=device)
-        finished = torch.zeros(batch_size, dtype=torch.bool, device=device)
+            # Khởi tạo chuỗi đích với 1 token `<bos>` cho mọi câu trong batch
+            ys = torch.full((batch_size, 1), self.cfg.bos_id, dtype=torch.long, device=device)
+            finished = torch.zeros(batch_size, dtype=torch.bool, device=device)
 
-        max_steps = min(max_new_tokens, self.cfg.max_target_len)
-        for _ in range(max_steps):
-            logits = self.decode(ys, memory, src_mask)        # (B, cur_len, V)
-            next_token = logits[:, -1, :].argmax(dim=-1)      # (B,) — chọn token xác suất cao nhất
+            max_steps = min(max_new_tokens, self.cfg.max_target_len)
+            for _ in range(max_steps):
+                logits = self.decode(ys, memory, src_mask)        # (B, cur_len, V)
+                next_token = logits[:, -1, :].argmax(dim=-1)      # (B,) — chọn token xác suất cao nhất
 
-            # Với các câu đã gặp `<eos>` trước đó, giữ `<eos>` thay vì sinh thêm
-            next_token = torch.where(finished, torch.full_like(next_token, self.cfg.eos_id), next_token)
-            ys = torch.cat([ys, next_token.unsqueeze(1)], dim=1)
-            finished = finished | (next_token == self.cfg.eos_id)
+                # Với các câu đã gặp `<eos>` trước đó, giữ `<eos>` thay vì sinh thêm
+                next_token = torch.where(finished, torch.full_like(next_token, self.cfg.eos_id), next_token)
+                ys = torch.cat([ys, next_token.unsqueeze(1)], dim=1)
+                finished = finished | (next_token == self.cfg.eos_id)
 
-            if finished.all():
-                break
+                if finished.all():
+                    break
 
         # Bỏ token `<bos>` ở đầu mỗi chuỗi kết quả
         return [seq[1:].tolist() for seq in ys]
@@ -525,7 +527,9 @@ class TransformerSeq2Seq(nn.Module):
             return self.greedy_decode(src_ids, max_new_tokens=max_new_tokens)
 
         device = src_ids.device
-        memory_batch, src_mask_batch = self.encode(src_ids)
+        use_amp = device.type == "cuda"
+        with torch.amp.autocast(device_type=device.type, enabled=use_amp):
+            memory_batch, src_mask_batch = self.encode(src_ids)
         max_steps = min(max_new_tokens, self.cfg.max_target_len)
         results: List[List[int]] = []
 
@@ -547,11 +551,12 @@ class TransformerSeq2Seq(nn.Module):
                 # Ghép tất cả nhánh đang hoạt động thành 1 mini-batch để Decoder chạy song song
                 cur_seqs = torch.stack([beams[i][0] for i in active_indices], dim=0)  # (k_act, L)
                 k_act = cur_seqs.size(0)
-                logits = self.decode(
-                    cur_seqs,
-                    mem.expand(k_act, -1, -1),
-                    s_mask.expand(k_act, -1, -1, -1),
-                )
+                with torch.amp.autocast(device_type=device.type, enabled=use_amp):
+                    logits = self.decode(
+                        cur_seqs,
+                        mem.expand(k_act, -1, -1),
+                        s_mask.expand(k_act, -1, -1, -1),
+                    )
                 log_probs = F.log_softmax(logits[:, -1, :].float(), dim=-1)  # (k_act, V)
                 top_logp, top_ids = torch.topk(log_probs, k=beam_size, dim=-1)
 
