@@ -229,15 +229,16 @@ def scaled_dot_product_attention(
         không bao giờ bị tràn số (Overflow / NaN) như khi điền `-1e9` vào `float16`.
     """
     d_k = q.size(-1)
-    # Chấm điểm liên quan Q K^T / sqrt(d_k) ở float32 để ổn định số học
-    scores = torch.matmul(q.float(), k.float().transpose(-2, -1)) / math.sqrt(d_k)
+    # Tắt autocast cục bộ để matmul, masked_fill(-1e9) và softmax luôn chạy ở float32 (tránh tràn số FP16)
+    with torch.amp.autocast(device_type=q.device.type, enabled=False):
+        scores = torch.matmul(q.float(), k.float().transpose(-2, -1)) / math.sqrt(d_k)
 
-    if mask is not None:
-        scores = scores.masked_fill(~mask.bool(), -1e9)
+        if mask is not None:
+            scores = scores.masked_fill(~mask.bool(), -1e9)
 
-    attn_weights = torch.softmax(scores, dim=-1)
-    # Phòng trường hợp hàng toàn bộ bị che (all-pad) gây NaN -> thay bằng 0
-    attn_weights = torch.nan_to_num(attn_weights, nan=0.0).to(dtype=v.dtype)
+        attn_weights = torch.softmax(scores, dim=-1)
+        # Phòng trường hợp hàng toàn bộ bị che (all-pad) gây NaN -> thay bằng 0
+        attn_weights = torch.nan_to_num(attn_weights, nan=0.0).to(dtype=v.dtype)
 
     if dropout is not None:
         attn_weights = dropout(attn_weights)
