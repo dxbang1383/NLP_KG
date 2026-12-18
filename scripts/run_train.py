@@ -71,9 +71,28 @@ def main() -> None:
         )
         return
 
-    raise NotImplementedError(
-        f"Phần huấn luyện Bài 2 (task=llm, variant={args.variant}) sẽ được TV2/TV3 nối vào đây."
-    )
+    if args.task == "llm":
+        if args.variant == "improved":
+            from src.llm.train_improved import run_improved_training
+
+            run_improved_training(
+                config_path=args.config,
+                variant=args.variant,
+                epochs_override=args.epochs,
+                max_samples=args.max_samples,
+                skip_predict=args.skip_predict,
+            )
+        else:
+            from src.llm.train_sft import run_sft_training
+
+            run_sft_training(
+                config_path=args.config,
+                variant=args.variant,
+                epochs_override=args.epochs,
+                max_samples=args.max_samples,
+                skip_predict=args.skip_predict,
+            )
+        return
 
 
 if __name__ == "__main__":
