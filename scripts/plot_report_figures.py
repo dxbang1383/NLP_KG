@@ -21,8 +21,13 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import matplotlib
 
@@ -366,6 +371,143 @@ def plot_error_breakdown(
     _save_fig(fig, "fig4_error_breakdown.png", out_dirs)
 
 
+def plot_entity_overlap_and_summary(
+    evals: Dict[str, Dict[str, Any]],
+    out_dirs: List[Path],
+) -> None:
+    """Hình 8: (a) Tương quan Seen-Entity Overlap vs Micro F1 (16 seen domains); (b) Tổng quan 4 mô hình cấp câu & KG."""
+    train_path = Path("data/processed/train.jsonl")
+    test_path = Path("data/processed/test.jsonl")
+    if not (train_path.exists() and test_path.exists()):
+        return
+    if "transformer_improved" not in evals or "llm_improved" not in evals:
+        return
+
+    from src.data import load_jsonl
+    from src.evaluate import safe_div, to_triple_set
+
+    train_recs = load_jsonl(train_path)
+    test_recs = load_jsonl(test_path)
+
+    train_entities = set()
+    for r in train_recs:
+        for s, _, o in r["triples"]:
+            train_entities.add(s)
+            train_entities.add(o)
+
+    # Tính % bộ ba test có cả (s, o) xuất hiện trong tập train cho từng seen domain
+    dom_tot: Dict[str, int] = {}
+    dom_seen: Dict[str, int] = {}
+    gold_kg_edges = set()
+    for r in test_recs:
+        d = r.get("domain", "Unknown")
+        tset = to_triple_set(r["triples"])
+        gold_kg_edges |= tset
+        for s, _, o in tset:
+            dom_tot[d] = dom_tot.get(d, 0) + 1
+            if s in train_entities and o in train_entities:
+                dom_seen[d] = dom_seen.get(d, 0) + 1
+
+    seen_domains = [
+        d for d, info in evals["llm_improved"]["by_domain"].items()
+        if info.get("seen_in_train", True) and dom_tot.get(d, 0) > 0
+    ]
+    xs = np.array([100.0 * dom_seen.get(d, 0) / dom_tot[d] for d in seen_domains])
+    y_ti = np.array([evals["transformer_improved"]["by_domain"][d]["micro_f1"] * 100.0 for d in seen_domains])
+    y_dpo = np.array([evals["llm_improved"]["by_domain"][d]["micro_f1"] * 100.0 for d in seen_domains])
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.3), gridspec_kw={"width_ratios": [1.05, 1.15]})
+
+    # Panel (a): Scatter Seen-Entity Overlap vs Micro F1
+    ax = axes[0]
+    ax.plot([0, 100], [0, 100], linestyle=":", color="gray", lw=1.1, alpha=0.7, label="Identity ($y = x$)")
+    ax.scatter(xs, y_ti, color=COLOR_TI, s=46, marker="s", zorder=4, label="Trans. Improved (Scratch)")
+    ax.scatter(xs, y_dpo, color=COLOR_DPO, s=50, marker="o", zorder=5, label="LLM DPO (Qwen2.5-1.5B)")
+
+    # Đường hồi quy tuyến tính nhẹ cho từng mô hình
+    z_ti = np.polyfit(xs, y_ti, 1)
+    z_dpo = np.polyfit(xs, y_dpo, 1)
+    x_line = np.linspace(0, 100, 100)
+    r_ti = np.corrcoef(xs, y_ti)[0, 1]
+    r_dpo = np.corrcoef(xs, y_dpo)[0, 1]
+    ax.plot(x_line, np.polyval(z_ti, x_line), "--", color=COLOR_TI, lw=1.4, alpha=0.85, label=f"Trans. fit ($r={r_ti:.2f}$)")
+    ax.plot(x_line, np.polyval(z_dpo, x_line), "-", color=COLOR_DPO, lw=1.4, alpha=0.85, label=f"LLM DPO fit ($r={r_dpo:.2f}$)")
+
+    annotate_map = {
+        "City": (5, -10),
+        "CelestialBody": (2, 7),
+        "WrittenWork": (5, -10),
+        "Airport": (3, 5),
+        "Astronaut": (-42, 5),
+        "Monument": (-44, 4),
+    }
+    for d, xv, yv in zip(seen_domains, xs, y_dpo):
+        if d in annotate_map:
+            dx, dy = annotate_map[d]
+            ax.annotate(d, (xv, yv), xytext=(dx, dy), textcoords="offset points", fontsize=7.2, color="#333333")
+
+    ax.set_xlim(-4, 106)
+    ax.set_ylim(-4, 104)
+    ax.set_xlabel("Test Triples with Seen $(s, o)$ Entities in Train (%)")
+    ax.set_ylabel("Full-Triple Micro F1 (%)")
+    ax.set_title("(a) Entity Memorization vs. Pretrained Transfer (16 Seen Domains)")
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax.legend(frameon=False, loc="lower right", fontsize=7.5)
+
+    # Panel (b): Tổng hợp 4 chỉ số cốt lõi (Sentence-level & KG-level) của 4 mô hình
+    ax = axes[1]
+    model_specs = [
+        ("transformer_base", "Trans. Base", COLOR_TB),
+        ("transformer_improved", "Trans. Improved", COLOR_TI),
+        ("llm_sft_base", "LLM SFT", COLOR_SFT),
+        ("llm_improved", "LLM DPO", COLOR_DPO),
+    ]
+    model_specs = [m for m in model_specs if m[0] in evals]
+
+    kg_metrics: Dict[str, Dict[str, float]] = {}
+    for key, _, _ in model_specs:
+        kg_file = Path(f"results/kg_samples/{key}_test_kg.json")
+        if kg_file.exists():
+            kg = json.loads(kg_file.read_text(encoding="utf-8"))
+            pred_edges = {(e["subject"], e["predicate"], e["object"]) for e in kg.get("edges", [])}
+            tp = len(gold_kg_edges & pred_edges)
+            p = safe_div(tp, len(pred_edges)) * 100.0
+            r = safe_div(tp, len(gold_kg_edges)) * 100.0
+            f1 = safe_div(2.0 * p * r, p + r)
+            kg_metrics[key] = {"kg_f1": f1, "kg_r": r}
+        else:
+            kg_metrics[key] = {"kg_f1": 0.0, "kg_r": 0.0}
+
+    metric_labels = ["Micro F1\n(Sentence)", "Exact-Set\n(Sentence)", "KG F1\n(Merged)", "KG Recall\n(Merged)"]
+    xm = np.arange(len(metric_labels))
+    w = 0.19
+    offs = np.linspace(-1.5 * w, 1.5 * w, len(model_specs))
+
+    for (key, lbl, color), off in zip(model_specs, offs):
+        ov = evals[key]["overall"]
+        vals = [
+            ov["micro_f1"] * 100.0,
+            ov["exact_set_acc"] * 100.0,
+            kg_metrics[key]["kg_f1"],
+            kg_metrics[key]["kg_r"],
+        ]
+        bars = ax.bar(xm + off, vals, w, color=color, label=lbl)
+        for bar in bars:
+            h = bar.get_height()
+            ax.text(bar.get_x() + bar.get_width() / 2, h + 0.9, f"{h:.1f}", ha="center", va="bottom", fontsize=6.8)
+
+    ax.set_xticks(xm)
+    ax.set_xticklabels(metric_labels)
+    ax.set_ylim(0, 74)
+    ax.set_ylabel("Score (%)")
+    ax.set_title("(b) End-to-End Progression: Sentence-Level vs. KG-Level")
+    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.legend(frameon=False, ncol=2, loc="upper left", fontsize=7.8)
+
+    fig.tight_layout()
+    _save_fig(fig, "fig8_entity_overlap_and_summary.png", out_dirs)
+
+
 def main() -> None:
     _setup_style()
     out_dirs = [Path("results/figures"), Path("report/figures")]
@@ -386,6 +528,7 @@ def main() -> None:
     plot_triple_count_comparison(evals, out_dirs)
     plot_seen_unseen_and_domains(evals, out_dirs)
     plot_error_breakdown(evals, out_dirs)
+    plot_entity_overlap_and_summary(evals, out_dirs)
 
     # Copy KG subgraph của LLM Improved sang report/figures/fig7_llm_kg_subgraph.png
     llm_kg_src = Path("results/kg_samples/llm_improved_test_kg_subgraph.png")
