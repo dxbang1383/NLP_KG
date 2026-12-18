@@ -1,0 +1,1859 @@
+{
+  "perfect_examples": [
+    {
+      "id": "test_00000",
+      "domain": "SportsTeam",
+      "text": "Estádio Municipal Coaracy da Mata Fonseca is the name of the ground of Agremiação Sportiva Arapiraquense in Arapiraca. Agremiação Sportiva Arapiraquense, nicknamed \"Alvinegro\", lay in the Campeonato Brasileiro Série C league from Brazil.",
+      "gold_triples": [
+        [
+          "Agremiação_Sportiva_Arapiraquense",
+          "ground",
+          "Estádio_Municipal_Coaracy_da_Mata_Fonseca"
+        ],
+        [
+          "Agremiação_Sportiva_Arapiraquense",
+          "league",
+          "Campeonato_Brasileiro_Série_C"
+        ],
+        [
+          "Agremiação_Sportiva_Arapiraquense",
+          "nickname",
+          "\"''Alvinegro\""
+        ],
+        [
+          "Campeonato_Brasileiro_Série_C",
+          "country",
+          "Brazil"
+        ],
+        [
+          "Estádio_Municipal_Coaracy_da_Mata_Fonseca",
+          "location",
+          "Arapiraca"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Agremiação_Sportiva_Arapiraquense",
+          "ground",
+          "Estádio_Municipal_Coaracy_da_Mata_Fonseca"
+        ],
+        [
+          "Agremiação_Sportiva_Arapiraquense",
+          "league",
+          "Campeonato_Brasileiro_Série_C"
+        ],
+        [
+          "Agremiação_Sportiva_Arapiraquense",
+          "nickname",
+          "\"''Alvinegro\""
+        ],
+        [
+          "Campeonato_Brasileiro_Série_C",
+          "country",
+          "Brazil"
+        ],
+        [
+          "Estádio_Municipal_Coaracy_da_Mata_Fonseca",
+          "location",
+          "Arapiraca"
+        ]
+      ],
+      "raw_output": "<subj> Agremiação_Sportiva_Arapiraquense <rel> nickname <obj> \"''Alvinegro\" <sep> <subj> Agremiação_Sportiva_Arapiraquense <rel> ground <obj> Estádio_Municipal_Coaracy_da_Mata_Fonseca <sep> <subj> Estádio_Municipal_Coaracy_da_Mata_Fonseca <rel> location <obj> Arapiraca <sep> <subj> Agremiação_Sportiva_Arapiraquense <rel> league <obj> Campeonato_Brasileiro_Série_C <sep> <subj> Campeonato_Brasileiro_Série_C <rel> country <obj> Brazil",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00001",
+      "domain": "Astronaut",
+      "text": "Nie Haisheng, born on October 13, 1964, worked as a fighter pilot.",
+      "gold_triples": [
+        [
+          "Nie_Haisheng",
+          "birthDate",
+          "1964-10-13"
+        ],
+        [
+          "Nie_Haisheng",
+          "occupation",
+          "Fighter_pilot"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Nie_Haisheng",
+          "birthDate",
+          "1964-10-13"
+        ],
+        [
+          "Nie_Haisheng",
+          "occupation",
+          "Fighter_pilot"
+        ]
+      ],
+      "raw_output": "<subj> Nie_Haisheng <rel> birthDate <obj> 1964-10-13 <sep> <subj> Nie_Haisheng <rel> occupation <obj> Fighter_pilot",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00003",
+      "domain": "Athlete",
+      "text": "185 centimetre tall Aleksandr Prudnikov played for the Otkrytiye Arena based FC Spartak, Moscow.",
+      "gold_triples": [
+        [
+          "Aleksandr_Prudnikov",
+          "club",
+          "FC_Spartak_Moscow"
+        ],
+        [
+          "Aleksandr_Prudnikov",
+          "height",
+          "185.0 (centimetres)"
+        ],
+        [
+          "FC_Spartak_Moscow",
+          "ground",
+          "Otkrytiye_Arena"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Aleksandr_Prudnikov",
+          "club",
+          "FC_Spartak_Moscow"
+        ],
+        [
+          "Aleksandr_Prudnikov",
+          "height",
+          "185.0 (centimetres)"
+        ],
+        [
+          "FC_Spartak_Moscow",
+          "ground",
+          "Otkrytiye_Arena"
+        ]
+      ],
+      "raw_output": "<subj> FC_Spartak_Moscow <rel> ground <obj> Otkrytiye_Arena <sep> <subj> Aleksandr_Prudnikov <rel> height <obj> 185.0 (centimetres) <sep> <subj> Aleksandr_Prudnikov <rel> club <obj> FC_Spartak_Moscow",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00007",
+      "domain": "Scientist",
+      "text": "Olga Bondareva died on December 9, 1991.",
+      "gold_triples": [
+        [
+          "Olga_Bondareva",
+          "deathDate",
+          "1991-12-09"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Olga_Bondareva",
+          "deathDate",
+          "1991-12-09"
+        ]
+      ],
+      "raw_output": "<subj> Olga_Bondareva <rel> deathDate <obj> 1991-12-09",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00008",
+      "domain": "Scientist",
+      "text": "Saint Petersburg was founded on May 27, 1703 and has a total area of 1439.0, Olga Bondareva passed away at Saint Petersburg.",
+      "gold_triples": [
+        [
+          "Olga_Bondareva",
+          "deathPlace",
+          "Saint_Petersburg"
+        ],
+        [
+          "Saint_Petersburg",
+          "areaTotal",
+          "1439.0"
+        ],
+        [
+          "Saint_Petersburg",
+          "foundingDate",
+          "1703-05-27"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Olga_Bondareva",
+          "deathPlace",
+          "Saint_Petersburg"
+        ],
+        [
+          "Saint_Petersburg",
+          "areaTotal",
+          "1439.0"
+        ],
+        [
+          "Saint_Petersburg",
+          "foundingDate",
+          "1703-05-27"
+        ]
+      ],
+      "raw_output": "<subj> Olga_Bondareva <rel> deathPlace <obj> Saint_Petersburg <sep> <subj> Saint_Petersburg <rel> foundingDate <obj> 1703-05-27 <sep> <subj> Saint_Petersburg <rel> areaTotal <obj> 1439.0",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00009",
+      "domain": "City",
+      "text": "The population density of Ciudad Ayala is 1604.0.",
+      "gold_triples": [
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0"
+        ]
+      ],
+      "raw_output": "<subj> Ciudad_Ayala <rel> populationDensity <obj> 1604.0",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00010",
+      "domain": "Athlete",
+      "text": "Piotr Hallmann was born on August 25, 1987.",
+      "gold_triples": [
+        [
+          "Piotr_Hallmann",
+          "birthDate",
+          "1987-08-25"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Piotr_Hallmann",
+          "birthDate",
+          "1987-08-25"
+        ]
+      ],
+      "raw_output": "<subj> Piotr_Hallmann <rel> birthDate <obj> 1987-08-25",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00012",
+      "domain": "Monument",
+      "text": "Pennsylvania's Franklin County is found to the west of Adams County, Pennsylvania and Pennsylvania's Cumberland County is to the north. A monument to the 11th Mississippi Infantry was erected in Adams County in the year 2000 in the municipality of Gettysburg and this monument is categorised as a contributing property.",
+      "gold_triples": [
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "category",
+          "Contributing_property"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "established",
+          "2000"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "location",
+          "Adams_County,_Pennsylvania"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "municipality",
+          "Gettysburg,_Pennsylvania"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsNorth",
+          "Cumberland_County,_Pennsylvania"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsWest",
+          "Franklin_County,_Pennsylvania"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "category",
+          "Contributing_property"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "established",
+          "2000"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "location",
+          "Adams_County,_Pennsylvania"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "municipality",
+          "Gettysburg,_Pennsylvania"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsNorth",
+          "Cumberland_County,_Pennsylvania"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsWest",
+          "Franklin_County,_Pennsylvania"
+        ]
+      ],
+      "raw_output": "<subj> 11th_Mississippi_Infantry_Monument <rel> location <obj> Adams_County,_Pennsylvania <sep> <subj> Adams_County,_Pennsylvania <rel> hasToItsWest <obj> Franklin_County,_Pennsylvania <sep> <subj> 11th_Mississippi_Infantry_Monument <rel> established <obj> 2000 <sep> <subj> Adams_County,_Pennsylvania <rel> hasToItsNorth <obj> Cumberland_County,_Pennsylvania <sep> <subj> 11th_Mississippi_Infantry_Monument <rel> category <obj> Contributing_property <sep> <subj> 11th_Mississippi_Infantry_Monument <rel> municipality <obj> Gettysburg,_Pennsylvania",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00014",
+      "domain": "Airport",
+      "text": "ENAIRE is the operating organisation for Adolfo Suarez Madrid-Barajas airport. This airport is situated 610 meters above sea level in Alcobendas.",
+      "gold_triples": [
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "elevationAboveTheSeaLevel",
+          "610.0"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "location",
+          "Alcobendas"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "operatingOrganisation",
+          "ENAIRE"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "elevationAboveTheSeaLevel",
+          "610.0"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "location",
+          "Alcobendas"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "operatingOrganisation",
+          "ENAIRE"
+        ]
+      ],
+      "raw_output": "<subj> Adolfo_Suárez_Madrid–Barajas_Airport <rel> location <obj> Alcobendas <sep> <subj> Adolfo_Suárez_Madrid–Barajas_Airport <rel> elevationAboveTheSeaLevel <obj> 610.0 <sep> <subj> Adolfo_Suárez_Madrid–Barajas_Airport <rel> operatingOrganisation <obj> ENAIRE",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00015",
+      "domain": "Company",
+      "text": "GMA New Media, a company founded on 01-01-2000 are manufacturers of mobile applications.",
+      "gold_triples": [
+        [
+          "GMA_New_Media",
+          "foundingDate",
+          "2000-01-01"
+        ],
+        [
+          "GMA_New_Media",
+          "product",
+          "Mobile_Applications"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "GMA_New_Media",
+          "foundingDate",
+          "2000-01-01"
+        ],
+        [
+          "GMA_New_Media",
+          "product",
+          "Mobile_Applications"
+        ]
+      ],
+      "raw_output": "<subj> GMA_New_Media <rel> foundingDate <obj> 2000-01-01 <sep> <subj> GMA_New_Media <rel> product <obj> Mobile_Applications",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00016",
+      "domain": "Company",
+      "text": "Hypermarcas is a pharmaceutical company located in Sao Paulo, Brazil. Brazil is 8514837.14 square kilometers in size.",
+      "gold_triples": [
+        [
+          "Brazil",
+          "areaTotal",
+          "8514837.14  (square kilometres)"
+        ],
+        [
+          "Hypermarcas",
+          "industry",
+          "Pharmaceuticals"
+        ],
+        [
+          "Hypermarcas",
+          "location",
+          "Brazil"
+        ],
+        [
+          "Hypermarcas",
+          "location",
+          "São_Paulo"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Brazil",
+          "areaTotal",
+          "8514837.14  (square kilometres)"
+        ],
+        [
+          "Hypermarcas",
+          "industry",
+          "Pharmaceuticals"
+        ],
+        [
+          "Hypermarcas",
+          "location",
+          "Brazil"
+        ],
+        [
+          "Hypermarcas",
+          "location",
+          "São_Paulo"
+        ]
+      ],
+      "raw_output": "<subj> Hypermarcas <rel> location <obj> São_Paulo <sep> <subj> Hypermarcas <rel> location <obj> Brazil <sep> <subj> Hypermarcas <rel> industry <obj> Pharmaceuticals <sep> <subj> Brazil <rel> areaTotal <obj> 8514837.14  (square kilometres)",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00019",
+      "domain": "Politician",
+      "text": "Abraham A. Ribicoff was born and died in the United States where African Americans are an ethnic group.",
+      "gold_triples": [
+        [
+          "Abraham_A._Ribicoff",
+          "birthPlace",
+          "United_States"
+        ],
+        [
+          "Abraham_A._Ribicoff",
+          "deathPlace",
+          "United_States"
+        ],
+        [
+          "United_States",
+          "ethnicGroup",
+          "African_Americans"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Abraham_A._Ribicoff",
+          "birthPlace",
+          "United_States"
+        ],
+        [
+          "Abraham_A._Ribicoff",
+          "deathPlace",
+          "United_States"
+        ],
+        [
+          "United_States",
+          "ethnicGroup",
+          "African_Americans"
+        ]
+      ],
+      "raw_output": "<subj> Abraham_A._Ribicoff <rel> deathPlace <obj> United_States <sep> <subj> Abraham_A._Ribicoff <rel> birthPlace <obj> United_States <sep> <subj> United_States <rel> ethnicGroup <obj> African_Americans",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00022",
+      "domain": "Astronaut",
+      "text": "Distinguished Service Medal (US Navy) recipient Alan Shepard was born in New Hampshire but died in California.",
+      "gold_triples": [
+        [
+          "Alan_Shepard",
+          "award",
+          "Distinguished_Service_Medal_(United_States_Navy)"
+        ],
+        [
+          "Alan_Shepard",
+          "birthPlace",
+          "New_Hampshire"
+        ],
+        [
+          "Alan_Shepard",
+          "deathPlace",
+          "California"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Alan_Shepard",
+          "award",
+          "Distinguished_Service_Medal_(United_States_Navy)"
+        ],
+        [
+          "Alan_Shepard",
+          "birthPlace",
+          "New_Hampshire"
+        ],
+        [
+          "Alan_Shepard",
+          "deathPlace",
+          "California"
+        ]
+      ],
+      "raw_output": "<subj> Alan_Shepard <rel> deathPlace <obj> California <sep> <subj> Alan_Shepard <rel> birthPlace <obj> New_Hampshire <sep> <subj> Alan_Shepard <rel> award <obj> Distinguished_Service_Medal_(United_States_Navy)",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00028",
+      "domain": "Politician",
+      "text": "Abdul Taib Mahmud, member of the Parti Pesaka Bumiputera Bersatu party, resides in Demak Jaya, Jalan Bako, Kuching, Sarawak.",
+      "gold_triples": [
+        [
+          "Abdul_Taib_Mahmud",
+          "party",
+          "Parti_Pesaka_Bumiputera_Bersatu"
+        ],
+        [
+          "Abdul_Taib_Mahmud",
+          "residence",
+          "\"Demak Jaya, Jalan Bako, Kuching, Sarawak\""
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Abdul_Taib_Mahmud",
+          "party",
+          "Parti_Pesaka_Bumiputera_Bersatu"
+        ],
+        [
+          "Abdul_Taib_Mahmud",
+          "residence",
+          "\"Demak Jaya, Jalan Bako, Kuching, Sarawak\""
+        ]
+      ],
+      "raw_output": "<subj> Abdul_Taib_Mahmud <rel> party <obj> Parti_Pesaka_Bumiputera_Bersatu <sep> <subj> Abdul_Taib_Mahmud <rel> residence <obj> \"Demak Jaya, Jalan Bako, Kuching, Sarawak\"",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00030",
+      "domain": "Company",
+      "text": "Chinabank's location is the Philippines.",
+      "gold_triples": [
+        [
+          "Chinabank",
+          "location",
+          "Philippines"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Chinabank",
+          "location",
+          "Philippines"
+        ]
+      ],
+      "raw_output": "<subj> Chinabank <rel> location <obj> Philippines",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00038",
+      "domain": "Scientist",
+      "text": "Darinka Dentcheva developed a theory influenced by Andrzej Piotr Ruszczyński.",
+      "gold_triples": [
+        [
+          "Darinka_Dentcheva",
+          "influencedBy",
+          "Andrzej_Piotr_Ruszczyński"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Darinka_Dentcheva",
+          "influencedBy",
+          "Andrzej_Piotr_Ruszczyński"
+        ]
+      ],
+      "raw_output": "<subj> Darinka_Dentcheva <rel> influencedBy <obj> Andrzej_Piotr_Ruszczyński",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00042",
+      "domain": "Airport",
+      "text": "ENAIRE, based in Madrid, Spain, is the operating organisation for Adolfo Suarez Madrid-Barajas airport which is in Alcobendas. The runway length at the airport is 3500.",
+      "gold_triples": [
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "location",
+          "Alcobendas"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "operatingOrganisation",
+          "ENAIRE"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "runwayLength",
+          "3500.0"
+        ],
+        [
+          "ENAIRE",
+          "city",
+          "Madrid"
+        ],
+        [
+          "Madrid",
+          "country",
+          "Spain"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "location",
+          "Alcobendas"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "operatingOrganisation",
+          "ENAIRE"
+        ],
+        [
+          "Adolfo_Suárez_Madrid–Barajas_Airport",
+          "runwayLength",
+          "3500.0"
+        ],
+        [
+          "ENAIRE",
+          "city",
+          "Madrid"
+        ],
+        [
+          "Madrid",
+          "country",
+          "Spain"
+        ]
+      ],
+      "raw_output": "<subj> Adolfo_Suárez_Madrid–Barajas_Airport <rel> location <obj> Alcobendas <sep> <subj> ENAIRE <rel> city <obj> Madrid <sep> <subj> Madrid <rel> country <obj> Spain <sep> <subj> Adolfo_Suárez_Madrid–Barajas_Airport <rel> operatingOrganisation <obj> ENAIRE <sep> <subj> Adolfo_Suárez_Madrid–Barajas_Airport <rel> runwayLength <obj> 3500.0",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00043",
+      "domain": "Food",
+      "text": "Bionico is a dish served for dessert in Mexico, where the currency is the peso, the dish contains granola.",
+      "gold_triples": [
+        [
+          "Bionico",
+          "country",
+          "Mexico"
+        ],
+        [
+          "Bionico",
+          "course",
+          "Dessert"
+        ],
+        [
+          "Bionico",
+          "ingredient",
+          "Granola"
+        ],
+        [
+          "Mexico",
+          "currency",
+          "Mexican_peso"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Bionico",
+          "country",
+          "Mexico"
+        ],
+        [
+          "Bionico",
+          "course",
+          "Dessert"
+        ],
+        [
+          "Bionico",
+          "ingredient",
+          "Granola"
+        ],
+        [
+          "Mexico",
+          "currency",
+          "Mexican_peso"
+        ]
+      ],
+      "raw_output": "<subj> Bionico <rel> country <obj> Mexico <sep> <subj> Mexico <rel> currency <obj> Mexican_peso <sep> <subj> Bionico <rel> course <obj> Dessert <sep> <subj> Bionico <rel> ingredient <obj> Granola",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00045",
+      "domain": "City",
+      "text": "Ciudad Ayala which is in the Pacific Daylight time zone has the population density of 1604.",
+      "gold_triples": [
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0"
+        ],
+        [
+          "Ciudad_Ayala",
+          "timeZone",
+          "Pacific_Daylight_Time"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0"
+        ],
+        [
+          "Ciudad_Ayala",
+          "timeZone",
+          "Pacific_Daylight_Time"
+        ]
+      ],
+      "raw_output": "<subj> Ciudad_Ayala <rel> timeZone <obj> Pacific_Daylight_Time <sep> <subj> Ciudad_Ayala <rel> populationDensity <obj> 1604.0",
+      "parse_ok": true,
+      "error_tags": []
+    },
+    {
+      "id": "test_00046",
+      "domain": "Company",
+      "text": "The net income of Chinabank is 15,100,000,000, and they have 5594 workers total.",
+      "gold_triples": [
+        [
+          "Chinabank",
+          "netIncome",
+          "15100000000"
+        ],
+        [
+          "Chinabank",
+          "numberOfEmployees",
+          "5594"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Chinabank",
+          "netIncome",
+          "15100000000"
+        ],
+        [
+          "Chinabank",
+          "numberOfEmployees",
+          "5594"
+        ]
+      ],
+      "raw_output": "<subj> Chinabank <rel> netIncome <obj> 15100000000 <sep> <subj> Chinabank <rel> numberOfEmployees <obj> 5594",
+      "parse_ok": true,
+      "error_tags": []
+    }
+  ],
+  "error_examples": [
+    {
+      "id": "test_00002",
+      "domain": "Airport",
+      "text": "MotorSport Vision is located in the city of Fawkham.",
+      "gold_triples": [
+        [
+          "MotorSport_Vision",
+          "city",
+          "Fawkham"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "MotorSport_Vision",
+          "location",
+          "Fawkham"
+        ]
+      ],
+      "raw_output": "<subj> MotorSport_Vision <rel> location <obj> Fawkham",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_predicate"
+      ]
+    },
+    {
+      "id": "test_00004",
+      "domain": "City",
+      "text": "Ciudad Ayala is a city with population density and population of 1604 and 1777539 respectively, where the leader is called the City Manager. The government type in the city of Ciudad Ayala is council-manager.",
+      "gold_triples": [
+        [
+          "Ciudad_Ayala",
+          "governmentType",
+          "Council-manager_government"
+        ],
+        [
+          "Ciudad_Ayala",
+          "leaderTitle",
+          "\"City Manager\""
+        ],
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0"
+        ],
+        [
+          "Ciudad_Ayala",
+          "populationMetro",
+          "1777539"
+        ],
+        [
+          "Ciudad_Ayala",
+          "type",
+          "City"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Ciudad_Ayala",
+          "governmentType",
+          "Council-manager_democracy"
+        ],
+        [
+          "Ciudad_Ayala",
+          "leaderTitle",
+          "\"City Manager\""
+        ],
+        [
+          "Ciudad_Ayala",
+          "population",
+          "1777539"
+        ],
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0 (inhabitants per square kilometre)"
+        ]
+      ],
+      "raw_output": "<subj> Ciudad_Ayala <rel> populationDensity <obj> 1604.0 (inhabitants per square kilometre) <sep> <subj> Ciudad_Ayala <rel> leaderTitle <obj> \"City Manager\" <sep> <subj> Ciudad_Ayala <rel> population <obj> 1777539 <sep> <subj> Ciudad_Ayala <rel> governmentType <obj> Council-manager_democracy",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_predicate",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00005",
+      "domain": "MusicalWork",
+      "text": "The album 1969: The Velvet Underground Live is preceded by the Velvet Underground album Squeeze, which was followed by The Quine Tapes.",
+      "gold_triples": [
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "precededBy",
+          "Squeeze_(The_Velvet_Underground_album)"
+        ],
+        [
+          "Squeeze_(The_Velvet_Underground_album)",
+          "followedBy",
+          "1969:_The_Velvet_Underground_Live"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "1969:_The_Velvet_Undertone_Live",
+          "predecessor",
+          "Squeeze_(album)"
+        ],
+        [
+          "A_Squeeze_at_The_Velvet_Undertones",
+          "follows",
+          "1969:_The_Velvet_Undertone_Live"
+        ],
+        [
+          "A_Squeeze_at_The_Velvet_Undertones",
+          "recordLabel",
+          "Velvet_Underground"
+        ]
+      ],
+      "raw_output": "<subj> 1969:_The_Velvet_Undertone_Live <rel> predecessor <obj> Squeeze_(album) <sep> <subj> A_Squeeze_at_The_Velvet_Undertones <rel> recordLabel <obj> Velvet_Underground <sep> <subj> A_Squeeze_at_The_Velvet_Undertones <rel> follows <obj> 1969:_The_Velvet_Undertone_Live",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00006",
+      "domain": "City",
+      "text": "Ciudad Ayala in Mexico with population density of 1604.0 and elevated 1147.0 above sea level is in the PDT time zone. The leader here is called the governator.",
+      "gold_triples": [
+        [
+          "Ciudad_Ayala",
+          "country",
+          "Mexico"
+        ],
+        [
+          "Ciudad_Ayala",
+          "elevationAboveTheSeaLevel",
+          "1147.0"
+        ],
+        [
+          "Ciudad_Ayala",
+          "leaderTitle",
+          "Governator"
+        ],
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0"
+        ],
+        [
+          "Ciudad_Ayala",
+          "timeZone",
+          "Pacific_Daylight_Time"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Ciudad_Ayala",
+          "elevationAboveTheSeaLevel",
+          "1147.0"
+        ],
+        [
+          "Ciudad_Ayala",
+          "isPartOf",
+          "Mexico"
+        ],
+        [
+          "Ciudad_Ayala",
+          "populationDensity",
+          "1604.0 (inhabitants per square kilometre)"
+        ],
+        [
+          "Ciudad_Ayala",
+          "timeZone",
+          "Pacific_Time_Zone"
+        ],
+        [
+          "Mexico",
+          "leaderTitle",
+          "Government_of_Mexico"
+        ]
+      ],
+      "raw_output": "<subj> Ciudad_Ayala <rel> elevationAboveTheSeaLevel <obj> 1147.0 <sep> <subj> Ciudad_Ayala <rel> populationDensity <obj> 1604.0 (inhabitants per square kilometre) <sep> <subj> Ciudad_Ayala <rel> isPartOf <obj> Mexico <sep> <subj> Mexico <rel> leaderTitle <obj> Government_of_Mexico <sep> <subj> Ciudad_Ayala <rel> timeZone <obj> Pacific_Time_Zone",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_predicate",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00011",
+      "domain": "Scientist",
+      "text": "The Darlington town has an area code of 01325.",
+      "gold_triples": [
+        [
+          "Darlington",
+          "areaCode",
+          "01325"
+        ]
+      ],
+      "pred_triples": [],
+      "raw_output": "<subj> Darlington_Town_AreaCode <rel> 01325",
+      "parse_ok": false,
+      "error_tags": [
+        "unparseable",
+        "missing_triples"
+      ]
+    },
+    {
+      "id": "test_00013",
+      "domain": "Artist",
+      "text": "The official language of Israel is modern Hebrew.",
+      "gold_triples": [
+        [
+          "Israel",
+          "officialLanguage",
+          "Modern_Hebrew"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Israel",
+          "officialLanguage",
+          "Modern_Heythelish"
+        ]
+      ],
+      "raw_output": "<subj> Israel <rel> officialLanguage <obj> Modern_Heythelish",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_entity"
+      ]
+    },
+    {
+      "id": "test_00017",
+      "domain": "MusicalWork",
+      "text": "The Quine Tapes are Rock music genre preceded by the album Squeeze, and Squeeze was preceded by the album Andy Warhol's Velvet Underground Featuring Nico.",
+      "gold_triples": [
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "genre",
+          "Rock_music"
+        ],
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "precededBy",
+          "Squeeze_(The_Velvet_Underground_album)"
+        ],
+        [
+          "Squeeze_(The_Velvet_Underground_album)",
+          "precededBy",
+          "Andy_Warhol's_Velvet_Underground_Featuring_Nico"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Andy_Warhol's_Velvet_Universal_Featured_Nico",
+          "album",
+          "Squeeze"
+        ],
+        [
+          "Andy_Warhol's_Velvet_Universal_Featured_Nico",
+          "precededBy",
+          "Quine:_Tapes_(album)"
+        ],
+        [
+          "Squeeze",
+          "genre",
+          "Rock_music"
+        ],
+        [
+          "Squeeze",
+          "precededBy",
+          "Andy_Warhol's_Velvet_Universal_Featured_Nico"
+        ]
+      ],
+      "raw_output": "<subj> Andy_Warhol's_Velvet_Universal_Featured_Nico <rel> album <obj> Squeeze <sep> <subj> Squeeze <rel> genre <obj> Rock_music <sep> <subj> Squeeze <rel> precededBy <obj> Andy_Warhol's_Velvet_Universal_Featured_Nico <sep> <subj> Andy_Warhol's_Velvet_Universal_Featured_Nico <rel> precededBy <obj> Quine:_Tapes_(album)",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00018",
+      "domain": "University",
+      "text": "Dr. G. P. Prabhukumar is the director of the Acharya Institute of Technology which is located at Soldevanahalli, Acharya Dr. Sarvapalli Radhakrishnan Road, Hessarghatta Main Road, Bangalore - 560090 in India and is affiliated with Visvesvaraya Technological University.",
+      "gold_triples": [
+        [
+          "Acharya_Institute_of_Technology",
+          "affiliation",
+          "Visvesvaraya_Technological_University"
+        ],
+        [
+          "Acharya_Institute_of_Technology",
+          "campus",
+          "\"In Soldevanahalli, Acharya Dr. Sarvapalli Radhakrishnan Road, Hessarghatta Main Road, Bangalore – 560090.\""
+        ],
+        [
+          "Acharya_Institute_of_Technology",
+          "country",
+          "\"India\""
+        ],
+        [
+          "Acharya_Institute_of_Technology",
+          "director",
+          "\"Dr. G. P. Prabhukumar\""
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Acharya_Institute_of_Technology",
+          "affiliation",
+          "Visvesvaraya_Technological_University"
+        ],
+        [
+          "Acharya_Institute_of_Technology",
+          "campus",
+          "\"In Soldevanahalli, Acharya Dr. Sarvapalli Radhakrishnan Road, Hessarghatta Main Road, Bangalore – 560090.\""
+        ],
+        [
+          "Acharya_Institute_of_Technology",
+          "city",
+          "Bangalore"
+        ],
+        [
+          "Acharya_Institute_of_Technology",
+          "country",
+          "\"India\""
+        ],
+        [
+          "Acharya_Institute_of_Technology",
+          "director",
+          "\"Dr. G. P. Prabhukumar\""
+        ]
+      ],
+      "raw_output": "<subj> Acharya_Institute_of_Technology <rel> city <obj> Bangalore <sep> <subj> Acharya_Institute_of_Technology <rel> director <obj> \"Dr. G. P. Prabhukumar\" <sep> <subj> Acharya_Institute_of_Technology <rel> country <obj> \"India\" <sep> <subj> Acharya_Institute_of_Technology <rel> campus <obj> \"In Soldevanahalli, Acharya Dr. Sarvapalli Radhakrishnan Road, Hessarghatta Main Road, Bangalore – 560090.\" <sep> <subj> Acharya_Institute_of_Technology <rel> affiliation <obj> Visvesvaraya_Technological_University",
+      "parse_ok": true,
+      "error_tags": [
+        "hallucination_or_extra",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00020",
+      "domain": "MusicalWork",
+      "text": "Music group the Velvet Underground produced and released rock music album Bootleg Series Volume 1: The Quine Tapes under the Polydor Records record label. The album was recorded in St. Louis, Missouri, USA and has a run time of 230:05.",
+      "gold_triples": [
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "artist",
+          "The_Velvet_Underground"
+        ],
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "genre",
+          "Rock_music"
+        ],
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "producer",
+          "The_Velvet_Underground"
+        ],
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "recordLabel",
+          "Polydor_Records"
+        ],
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "recordedIn",
+          "St._Louis,_Missouri"
+        ],
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "recordedIn",
+          "United_States"
+        ],
+        [
+          "Bootleg_Series_Volume_1:_The_Quine_Tapes",
+          "runtime",
+          "230.05"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "1_The_Velvet_Undertone",
+          "albumNumber",
+          "1"
+        ],
+        [
+          "1_The_Velvet_Undertone",
+          "country",
+          "United_States"
+        ],
+        [
+          "1_The_Velvet_Undertone",
+          "format",
+          "\"Bootleg\""
+        ],
+        [
+          "1_The_Velvet_Undertone",
+          "genre",
+          "Rock_music"
+        ],
+        [
+          "1_The_Velvet_Undertone",
+          "location",
+          "St._Louis"
+        ],
+        [
+          "1_The_Velvet_Undertone",
+          "recordLabel",
+          "Polydor_Records"
+        ],
+        [
+          "1_The_Velvet_Undertone",
+          "tracksFormatted",
+          "230.05"
+        ]
+      ],
+      "raw_output": "<subj> 1_The_Velvet_Undertone <rel> genre <obj> Rock_music <sep> <subj> 1_The_Velvet_Undertone <rel> recordLabel <obj> Polydor_Records <sep> <subj> 1_The_Velvet_Undertone <rel> location <obj> St._Louis <sep> <subj> 1_The_Velvet_Undertone <rel> country <obj> United_States <sep> <subj> 1_The_Velvet_Undertone <rel> format <obj> \"Bootleg\" <sep> <subj> 1_The_Velvet_Undertone <rel> albumNumber <obj> 1 <sep> <subj> 1_The_Velvet_Undertone <rel> tracksFormatted <obj> 230.05",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00021",
+      "domain": "WrittenWork",
+      "text": "The fellowship of the Ring belongs to the fantasy genre.George Allen & Unwin published it.",
+      "gold_triples": [
+        [
+          "The_Fellowship_of_the_Ring",
+          "literaryGenre",
+          "Fantasy_(genre)"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "publisher",
+          "George_Allen_&_Unwin"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "The_Fellowship_of_the_Ring",
+          "genre",
+          "Fantasy_literature"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "publisher",
+          "George_Allen_&_Unwin"
+        ]
+      ],
+      "raw_output": "<subj> The_Fellowship_of_the_Ring <rel> publisher <obj> George_Allen_&_Unwin <sep> <subj> The_Fellowship_of_the_Ring <rel> genre <obj> Fantasy_literature",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00023",
+      "domain": "MusicalWork",
+      "text": "Imagine is a song that Train followed Mermaid with, which was a song produced by the production team Espionage, and was on their album California 37.",
+      "gold_triples": [
+        [
+          "Mermaid_(Train_song)",
+          "album",
+          "California_37_(Train_album)"
+        ],
+        [
+          "Mermaid_(Train_song)",
+          "followedBy",
+          "Imagine_(John_Lennon_song)"
+        ],
+        [
+          "Mermaid_(Train_song)",
+          "producer",
+          "Espionage_(production_team)"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Mermaid_(song)",
+          "album",
+          "California_37"
+        ],
+        [
+          "Mermaid_(song)",
+          "followedBy",
+          "Imagine"
+        ],
+        [
+          "Mermaid_(song)",
+          "producer",
+          "Espionage_(group)"
+        ],
+        [
+          "Train_(band)",
+          "associatedBand/associatedMusicalArtist",
+          "Espionage_(group)"
+        ]
+      ],
+      "raw_output": "<subj> Train_(band) <rel> associatedBand/associatedMusicalArtist <obj> Espionage_(group) <sep> <subj> Mermaid_(song) <rel> producer <obj> Espionage_(group) <sep> <subj> Mermaid_(song) <rel> album <obj> California_37 <sep> <subj> Mermaid_(song) <rel> followedBy <obj> Imagine",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00024",
+      "domain": "WrittenWork",
+      "text": "The Fellowship of the Ring was written by J.R.R. Tolkien and was released on July 29, 1954. The Fellowship of the Ring is considered fantasy and was published by George Allen & Unwin. The sequel to The Fellowship of the Ring was The Two Towers.",
+      "gold_triples": [
+        [
+          "The_Fellowship_of_the_Ring",
+          "author",
+          "J._R._R._Tolkien"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "followedBy",
+          "The_Two_Towers"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "literaryGenre",
+          "Fantasy_(genre)"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "publisher",
+          "George_Allen_&_Unwin"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "releaseDate",
+          "1954-07-29"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "The_Fellowship_of_the_Ring",
+          "author",
+          "J.R.R._Tolkien"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "followedBy",
+          "The_Two_Towers"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "language",
+          "Fantasy_literature"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "precededBy",
+          "The_Hobbit"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "publisher",
+          "George_Alnel & Unwin"
+        ],
+        [
+          "The_Fellowship_of_the_Ring",
+          "releaseDate",
+          "\"1954-07-29\""
+        ]
+      ],
+      "raw_output": "<subj> The_Fellowship_of_the_Ring <rel> author <obj> J.R.R._Tolkien <sep> <subj> The_Fellowship_of_the_Ring <rel> publisher <obj> George_Alnel & Unwin <sep> <subj> The_Fellowship_of_the_Ring <rel> followedBy <obj> The_Two_Towers <sep> <subj> The_Fellowship_of_the_Ring <rel> precededBy <obj> The_Hobbit <sep> <subj> The_Fellowship_of_the_Ring <rel> language <obj> Fantasy_literature <sep> <subj> The_Fellowship_of_the_Ring <rel> releaseDate <obj> \"1954-07-29\"",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00025",
+      "domain": "Company",
+      "text": "GMA New Media lies in the Philippines where applications are offered in the entertainment industry.",
+      "gold_triples": [
+        [
+          "GMA_New_Media",
+          "industry",
+          "Entertainment"
+        ],
+        [
+          "GMA_New_Media",
+          "location",
+          "Philippines"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "GMA_New_Media",
+          "location",
+          "Philippines"
+        ],
+        [
+          "Philippines",
+          "industry",
+          "Entertainment"
+        ]
+      ],
+      "raw_output": "<subj> GMA_New_Media <rel> location <obj> Philippines <sep> <subj> Philippines <rel> industry <obj> Entertainment",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00026",
+      "domain": "Film",
+      "text": "English Without Tears, written by Terence Rattigan, runs 89 minutes. The cinematography for the film was done by Bernard Knowles.",
+      "gold_triples": [
+        [
+          "English_Without_Tears",
+          "cinematography",
+          "Bernard_Knowles"
+        ],
+        [
+          "English_Without_Tears",
+          "runtime",
+          "89.0"
+        ],
+        [
+          "English_Without_Tears",
+          "writer",
+          "Terence_Rattigan"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "English_Without_Tears",
+          "cinematographer",
+          "Bernard_Knowles"
+        ],
+        [
+          "English_Without_Tears",
+          "director",
+          "Terence_Rattigan"
+        ],
+        [
+          "English_Without_Tears",
+          "runningTime",
+          "\"89 minutes\""
+        ]
+      ],
+      "raw_output": "<subj> English_Without_Tears <rel> runningTime <obj> \"89 minutes\" <sep> <subj> English_Without_Tears <rel> director <obj> Terence_Rattigan <sep> <subj> English_Without_Tears <rel> cinematographer <obj> Bernard_Knowles",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_predicate",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00027",
+      "domain": "Scientist",
+      "text": "George Monson was married to Lady Anne Monson, a botanist, who died on February 18, 1776.",
+      "gold_triples": [
+        [
+          "Lady_Anne_Monson",
+          "deathDate",
+          "1776-02-18"
+        ],
+        [
+          "Lady_Anne_Monson",
+          "professionalField",
+          "Botany"
+        ],
+        [
+          "Lady_Anne_Monson",
+          "spouse",
+          "George_Monson"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Lady_Anne_Monson",
+          "deathDate",
+          "1776-02-18"
+        ],
+        [
+          "Lady_Anne_Monson",
+          "occupation",
+          "Botanist"
+        ],
+        [
+          "Lady_Anne_Monson",
+          "spouse",
+          "George_Monson"
+        ]
+      ],
+      "raw_output": "<subj> Lady_Anne_Monson <rel> deathDate <obj> 1776-02-18 <sep> <subj> Lady_Anne_Monson <rel> occupation <obj> Botanist <sep> <subj> Lady_Anne_Monson <rel> spouse <obj> George_Monson",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00029",
+      "domain": "Artist",
+      "text": "Liselotte Grschebina was an Israeli who attended the school of Applied Arts in Stuttgart. She was born in Karlsruhe, Germany. Israel's national language is Modern Hebrew.",
+      "gold_triples": [
+        [
+          "Israel",
+          "language",
+          "Modern_Hebrew"
+        ],
+        [
+          "Karlsruhe",
+          "country",
+          "Germany"
+        ],
+        [
+          "Liselotte_Grschebina",
+          "birthPlace",
+          "Karlsruhe"
+        ],
+        [
+          "Liselotte_Grschebina",
+          "nationality",
+          "Israel"
+        ],
+        [
+          "Liselotte_Grschebina",
+          "training",
+          "School_of_Applied_Arts_in_Stuttgart"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Germany",
+          "capital",
+          "Berlin"
+        ],
+        [
+          "Germany",
+          "language",
+          "German_language"
+        ],
+        [
+          "Israel",
+          "language",
+          "Modern_Heythnisch"
+        ],
+        [
+          "Karlsruhe",
+          "isPartOf",
+          "Germany"
+        ],
+        [
+          "Liselotte_Gräber",
+          "almaMater",
+          "School of Applied Arts, Stuttgart"
+        ],
+        [
+          "Liselotte_Gräber",
+          "birthPlace",
+          "Karlsruhe"
+        ],
+        [
+          "Liselotte_Gräber",
+          "deathPlace",
+          "Israel"
+        ]
+      ],
+      "raw_output": "<subj> Germany <rel> capital <obj> Berlin <sep> <subj> Germany <rel> language <obj> German_language <sep> <subj> Karlsruhe <rel> isPartOf <obj> Germany <sep> <subj> Israel <rel> language <obj> Modern_Heythnisch <sep> <subj> Liselotte_Gräber <rel> birthPlace <obj> Karlsruhe <sep> <subj> Liselotte_Gräber <rel> deathPlace <obj> Israel <sep> <subj> Liselotte_Gräber <rel> almaMater <obj> School of Applied Arts, Stuttgart",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_predicate",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00031",
+      "domain": "MusicalWork",
+      "text": "The Train song Mermaid, which is an example of the reggae genre, was released under the record labels of Columbia Records and Sony Music Entertainment. It was written by Espen Lind and Amund Bjørklund and has a total runtime of 3 minutes and 16 seconds.",
+      "gold_triples": [
+        [
+          "Mermaid_(Train_song)",
+          "genre",
+          "Reggae"
+        ],
+        [
+          "Mermaid_(Train_song)",
+          "recordLabel",
+          "Columbia_Records"
+        ],
+        [
+          "Mermaid_(Train_song)",
+          "recordLabel",
+          "Sony_Music_Entertainment"
+        ],
+        [
+          "Mermaid_(Train_song)",
+          "runtime",
+          "3.16"
+        ],
+        [
+          "Mermaid_(Train_song)",
+          "writer",
+          "Amund_Bjørklund"
+        ],
+        [
+          "Mermaid_(Train_song)",
+          "writer",
+          "Espen_Lind"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Train_(song)",
+          "composer",
+          "\"Espen Lind and Amund Bjørklund\""
+        ],
+        [
+          "Train_(song)",
+          "duration",
+          "\"3 min. 16 sec.\""
+        ],
+        [
+          "Train_(song)",
+          "genre",
+          "Reggae"
+        ],
+        [
+          "Train_(song)",
+          "label",
+          "Sony_Music_Entertainment"
+        ],
+        [
+          "Train_(song)",
+          "recordLabel",
+          "Columbia_Records"
+        ]
+      ],
+      "raw_output": "<subj> Train_(song) <rel> label <obj> Sony_Music_Entertainment <sep> <subj> Train_(song) <rel> genre <obj> Reggae <sep> <subj> Train_(song) <rel> recordLabel <obj> Columbia_Records <sep> <subj> Train_(song) <rel> composer <obj> \"Espen Lind and Amund Bjørklund\" <sep> <subj> Train_(song) <rel> duration <obj> \"3 min. 16 sec.\"",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00032",
+      "domain": "Film",
+      "text": "It's Great to be Young,a 1956 film starring Cecil Parker was composed by Louis Levy and written by Ted Willis.",
+      "gold_triples": [
+        [
+          "It's_Great_to_Be_Young_(1956_film)",
+          "musicComposer",
+          "Louis_Levy"
+        ],
+        [
+          "It's_Great_to_Be_Young_(1956_film)",
+          "starring",
+          "Cecil_Parker"
+        ],
+        [
+          "It's_Great_to_Be_Young_(1956_film)",
+          "writer",
+          "Ted_Willis"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "It's_Great_to_Be_Young",
+          "composer",
+          "Louis_Levy"
+        ],
+        [
+          "It's_Great_to_Be_Young",
+          "releaseDate",
+          "1956"
+        ],
+        [
+          "It's_Great_to_Be_Young",
+          "starring",
+          "Cecil_Parker"
+        ],
+        [
+          "It's_Great_to_Be_Young",
+          "writer",
+          "Ted_Willis"
+        ]
+      ],
+      "raw_output": "<subj> It's_Great_to_Be_Young <rel> composer <obj> Louis_Levy <sep> <subj> It's_Great_to_Be_Young <rel> writer <obj> Ted_Willis <sep> <subj> It's_Great_to_Be_Young <rel> starring <obj> Cecil_Parker <sep> <subj> It's_Great_to_Be_Young <rel> releaseDate <obj> 1956",
+      "parse_ok": true,
+      "error_tags": [
+        "missing_triples",
+        "hallucination_or_extra",
+        "wrong_entity",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00033",
+      "domain": "Artist",
+      "text": "Aaron Turner is a post-metal musician from Massachusetts who plays the electric guitar. He started performing in 1995 and is a musician in the Lotus Eaters band.",
+      "gold_triples": [
+        [
+          "Aaron_Turner",
+          "activeYearsStartYear",
+          "1995"
+        ],
+        [
+          "Aaron_Turner",
+          "associatedBand/associatedMusicalArtist",
+          "Lotus_Eaters_(band)"
+        ],
+        [
+          "Aaron_Turner",
+          "genre",
+          "Post-metal"
+        ],
+        [
+          "Aaron_Turner",
+          "instrument",
+          "Electric_guitar"
+        ],
+        [
+          "Aaron_Turner",
+          "origin",
+          "Massachusetts"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "Aaron_Turner",
+          "activeYearsStartYear",
+          "1995"
+        ],
+        [
+          "Aaron_Turner",
+          "associatedBand/associatedMusicalArtist",
+          "Aaron_Turner_(musician)"
+        ],
+        [
+          "Aaron_Turner",
+          "associatedBand/associatedMusicalArtist",
+          "Lotus_Eaters_(band)"
+        ],
+        [
+          "Aaron_Turner",
+          "genre",
+          "Post-metal"
+        ],
+        [
+          "Aaron_Turner",
+          "instrument",
+          "Electric_guitar"
+        ],
+        [
+          "Aaron_Turner",
+          "origin",
+          "Massachusetts"
+        ]
+      ],
+      "raw_output": "<subj> Aaron_Turner <rel> associatedBand/associatedMusicalArtist <obj> Lotus_Eaters_(band) <sep> <subj> Aaron_Turner <rel> genre <obj> Post-metal <sep> <subj> Aaron_Turner <rel> associatedBand/associatedMusicalArtist <obj> Aaron_Turner_(musician) <sep> <subj> Aaron_Turner <rel> instrument <obj> Electric_guitar <sep> <subj> Aaron_Turner <rel> origin <obj> Massachusetts <sep> <subj> Aaron_Turner <rel> activeYearsStartYear <obj> 1995",
+      "parse_ok": true,
+      "error_tags": [
+        "hallucination_or_extra",
+        "overlapping_relation_error"
+      ]
+    },
+    {
+      "id": "test_00034",
+      "domain": "Monument",
+      "text": "Pennsylvania's Franklin County is found to the west of Adams County, Pennsylvania and Carroll County, Maryland is to the southeast. A monument to the 11th Mississippi Infantry was erected in 2000 in Adams County and this monument is classed as a contributing property.",
+      "gold_triples": [
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "category",
+          "Contributing_property"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "established",
+          "2000"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "location",
+          "Adams_County,_Pennsylvania"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsSoutheast",
+          "Carroll_County,_Maryland"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsWest",
+          "Franklin_County,_Pennsylvania"
+        ]
+      ],
+      "pred_triples": [
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "category",
+          "Contributing_property"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "established",
+          "2000"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "location",
+          "Adams_County,_Pennsylvania"
+        ],
+        [
+          "11th_Mississippi_Infantry_Monument",
+          "state",
+          "Pennsylvania"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsSoutheast",
+          "Carroll_County,_Maryland"
+        ],
+        [
+          "Adams_County,_Pennsylvania",
+          "hasToItsWest",
+          "Franklin_County,_Pennsylvania"
+        ]
+      ],
+      "raw_output": "<subj> Adams_County,_Pennsylvania <rel> hasToItsWest <obj> Franklin_County,_Pennsylvania <sep> <subj> Adams_County,_Pennsylvania <rel> hasToItsSoutheast <obj> Carroll_County,_Maryland <sep> <subj> 11th_Mississippi_Infantry_Monument <rel> established <obj> 2000 <sep> <subj> 11th_Mississippi_Infantry_Monument <rel> state <obj> Pennsylvania <sep> <subj> 11th_Mississippi_Infantry_Monument <rel> category <obj> Contributing_property <sep> <subj> 11th_Mississippi_Infantry_Monument <rel> location <obj> Adams_County,_Pennsylvania",
+      "parse_ok": true,
+      "error_tags": [
+        "hallucination_or_extra",
+        "overlapping_relation_error"
+      ]
+    }
+  ]
+}

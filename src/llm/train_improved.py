@@ -1,19 +1,24 @@
+"""Hậu huấn luyện LLM bằng Reward-Guided DPO sử dụng hai adapter (policy và ref) trên cùng base model."""
+
 from __future__ import annotations
 
-import argparse
-import inspect
+import math
+import random
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from src.data import load_jsonl, parse_serialized_triples
+import yaml
+
+from src.data import load_jsonl, parse_serialized_triples, save_jsonl
 from src.evaluate import safe_div, to_triple_set
 from src.llm.train_sft import (
+    _enable_fast_cuda_math,
+    _enable_grad_checkpointing,
+    _should_enable_grad_checkpointing,
+    build_completion_only_example,
     format_prompt,
-    generate_predictions,
-    load_base_model,
-    load_config,
-    load_model_for_inference,
-    load_tokenizer,
+    load_base_model_and_tokenizer,
+    predict_split_llm,
 )
 from src.utils import (
     RunTimer,
@@ -24,635 +29,463 @@ from src.utils import (
     set_seed,
 )
 
-# ---------------------------------------------------------------------------
-# 1. Các hàm thưởng kiểm chứng được (Verifiable Rewards) cho Text-to-Triples
-# ---------------------------------------------------------------------------
 
-def _completion_to_text(completion: Any) -> str:
-    """Chuẩn hóa đầu ra completion từ TRL (có thể là str hoặc list[dict] kiểu conversational)."""
-    if isinstance(completion, str):
-        return completion.strip()
-    if isinstance(completion, list) and completion:
-        first = completion[0]
-        if isinstance(first, dict) and "content" in first:
-            return str(first["content"]).strip()
-    return str(completion or "").strip()
-
-
-def compute_triple_f1_reward(
-    completion: str,
+def compute_triple_reward(
+    raw_output: str,
     gold_triples: Sequence[Sequence[str]],
+    reward_weights: Optional[Dict[str, float]] = None,
     serialization_fmt: str = "tagged",
-) -> float:
-    """Tính Full-Triple F1 ở mức tập hợp (loại trùng, bất biến thứ tự) cho 1 đầu ra sinh ra."""
-    pred_triples, _ = parse_serialized_triples(completion, fmt=serialization_fmt)
+) -> Tuple[float, Dict[str, float]]:
+    """Tính điểm thưởng tổng hợp trong [0.0, 1.0] từ triple_f1, format_valid và exact_set."""
+    weights = reward_weights or {"triple_f1": 0.7, "format_valid": 0.2, "exact_set": 0.1}
+    pred_list, parse_ok = parse_serialized_triples(raw_output, fmt=serialization_fmt)
     gold_set = to_triple_set(gold_triples)
-    pred_set = to_triple_set(pred_triples)
-
-    if not gold_set and not pred_set:
-        return 1.0
-    if not pred_set:
-        return 0.0
+    pred_set = to_triple_set(pred_list)
 
     tp = len(gold_set & pred_set)
     fp = len(pred_set - gold_set)
     fn = len(gold_set - pred_set)
-    precision = safe_div(tp, tp + fp)
-    recall = safe_div(tp, tp + fn)
-    return float(safe_div(2.0 * precision * recall, precision + recall))
+    p = safe_div(tp, tp + fp)
+    r = safe_div(tp, tp + fn)
+    f1 = safe_div(2.0 * p * r, p + r)
 
-
-def compute_format_reward(
-    completion: str,
-    serialization_fmt: str = "tagged",
-) -> float:
-    """Đánh giá mức độ tuân thủ định dạng bộ ba:
-    - 1.0: parse trọn vẹn 100% không thừa chữ rác (`parse_ok == True`).
-    - 0.2: parse được ít nhất 1 bộ ba hợp lệ nhưng vẫn còn nhiễu/thiếu thẻ.
-    - 0.0: không trích xuất được bộ ba nào.
-    """
-    pred_triples, parse_ok = parse_serialized_triples(completion, fmt=serialization_fmt)
-    if parse_ok:
-        return 1.0
-    if len(pred_triples) > 0:
-        return 0.2
-    return 0.0
-
-
-def compute_exact_set_reward(
-    completion: str,
-    gold_triples: Sequence[Sequence[str]],
-    serialization_fmt: str = "tagged",
-) -> float:
-    """Thưởng 1.0 nếu khớp tuyệt đối 100% tập bộ ba đáp án và đúng định dạng; ngược lại 0.0."""
-    pred_triples, parse_ok = parse_serialized_triples(completion, fmt=serialization_fmt)
-    if not parse_ok:
-        return 0.0
-    return 1.0 if to_triple_set(pred_triples) == to_triple_set(gold_triples) else 0.0
-
-
-def compute_composite_reward(
-    completion: str,
-    gold_triples: Sequence[Sequence[str]],
-    reward_weights: Optional[Mapping[str, float]] = None,
-    serialization_fmt: str = "tagged",
-) -> float:
-    """Tính tổng reward có trọng số theo `configs/llm.yaml` (`triple_f1`, `format_valid`, `exact_set`)."""
-    weights = dict(reward_weights or {"triple_f1": 0.7, "format_valid": 0.2, "exact_set": 0.1})
-    r_f1 = compute_triple_f1_reward(completion, gold_triples, serialization_fmt=serialization_fmt)
-    r_fmt = compute_format_reward(completion, serialization_fmt=serialization_fmt)
-    r_exact = compute_exact_set_reward(completion, gold_triples, serialization_fmt=serialization_fmt)
+    fmt_score = 1.0 if parse_ok else 0.0
+    exact_score = 1.0 if (gold_set == pred_set and parse_ok) else 0.0
 
     total = (
-        float(weights.get("triple_f1", 0.7)) * r_f1
-        + float(weights.get("format_valid", 0.2)) * r_fmt
-        + float(weights.get("exact_set", 0.1)) * r_exact
+        float(weights.get("triple_f1", 0.7)) * f1
+        + float(weights.get("format_valid", 0.2)) * fmt_score
+        + float(weights.get("exact_set", 0.1)) * exact_score
     )
-    return round(float(total), 6)
+    return round(total, 6), {
+        "triple_f1": round(f1, 6),
+        "format_valid": fmt_score,
+        "exact_set": exact_score,
+    }
 
 
-def make_grpo_reward_fn(
-    reward_weights: Mapping[str, float],
+def generate_preference_pairs(
+    model: Any,
+    tokenizer: Any,
+    train_records: Sequence[Dict[str, Any]],
+    cache_path: Path,
+    num_source: int = 2500,
+    num_generations: int = 4,
+    temperature: float = 0.7,
+    top_p: float = 0.9,
+    min_reward_margin: float = 0.15,
+    reward_weights: Optional[Dict[str, float]] = None,
     serialization_fmt: str = "tagged",
-) -> Callable[..., List[float]]:
-    """Tạo hàm reward tương thích chữ ký của `trl.GRPOTrainer` (nhận `completions` và cột `gold_triples`)."""
-
-    def reward_fn(
-        completions: Sequence[Any],
-        gold_triples: Sequence[Sequence[Sequence[str]]],
-        **_: Any,
-    ) -> List[float]:
-        scores: List[float] = []
-        for comp, gold in zip(completions, gold_triples):
-            text = _completion_to_text(comp)
-            scores.append(
-                compute_composite_reward(
-                    completion=text,
-                    gold_triples=gold,
-                    reward_weights=reward_weights,
-                    serialization_fmt=serialization_fmt,
-                )
-            )
-        return scores
-
-    reward_fn.__name__ = "text_to_triples_composite_reward"
-    return reward_fn
-
-
-# ---------------------------------------------------------------------------
-# 2. Nạp checkpoint SFT làm điểm khởi đầu cho Post-SFT (GRPO / DPO)
-# ---------------------------------------------------------------------------
-
-def _load_trainable_sft_model(
-    sft_checkpoint: Path | str,
-    pretrained_name: str,
-    load_in_4bit: bool = True,
-    prefer_bf16: bool = True,
-) -> Tuple[Any, Any]:
-    """Nạp checkpoint SFT ở chế độ có thể tiếp tục huấn luyện (trainable LoRA hoặc full)."""
+    max_new_tokens: int = 220,
+    batch_size: int = 8,
+    seed: int = 42,
+) -> List[Dict[str, Any]]:
+    """Sinh ứng viên từ SFT và lọc các cặp `(chosen, rejected)` đạt biên thưởng tối thiểu."""
     import torch
 
-    ckpt_path = Path(sft_checkpoint)
-    is_adapter = (ckpt_path / "adapter_config.json").exists()
-    tokenizer_src = str(ckpt_path) if (ckpt_path / "tokenizer_config.json").exists() else pretrained_name
-    tokenizer = load_tokenizer(tokenizer_src)
-    tokenizer.padding_side = "left"  # GRPO sinh nhiều completions theo batch nên cần left-padding
+    if cache_path.exists():
+        cached = load_jsonl(cache_path)
+        if cached:
+            print(f"[dpo-pairs] Nạp {len(cached)} cặp preference đã tạo sẵn từ {cache_path}")
+            return cached
 
-    if is_adapter:
-        from peft import PeftModel, prepare_model_for_kbit_training
+    rng = random.Random(seed)
+    # Ưu tiên lấy mẫu nhiều bộ ba (>=2) nơi SFT hay bỏ sót hoặc hallucination, cộng thêm 20% mẫu 1 bộ ba
+    multi = [r for r in train_records if int(r.get("num_triples", 1)) >= 2]
+    single = [r for r in train_records if int(r.get("num_triples", 1)) == 1]
+    rng.shuffle(multi)
+    rng.shuffle(single)
 
-        base_model = load_base_model(
-            pretrained_name=pretrained_name,
-            load_in_4bit=load_in_4bit,
-            prefer_bf16=prefer_bf16,
-        )
-        if load_in_4bit and torch.cuda.is_available():
-            base_model = prepare_model_for_kbit_training(base_model, use_gradient_checkpointing=True)
-        model = PeftModel.from_pretrained(base_model, str(ckpt_path), is_trainable=True)
-    else:
-        model = load_base_model(
-            pretrained_name=str(ckpt_path),
-            load_in_4bit=load_in_4bit,
-            prefer_bf16=prefer_bf16,
-        )
+    n_multi = min(len(multi), int(num_source * 0.8))
+    n_single = min(len(single), max(0, num_source - n_multi))
+    selected = multi[:n_multi] + single[:n_single]
+    rng.shuffle(selected)
 
-    model.config.use_cache = False
-    return model, tokenizer
-
-
-def _filter_kwargs(cls_or_fn: Any, kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """Lọc kwargs theo chữ ký thực tế của class/function để tương thích nhiều phiên bản `trl`."""
-    params = set(inspect.signature(cls_or_fn).parameters.keys())
-    return {k: v for k, v in kwargs.items() if k in params}
-
-
-# ---------------------------------------------------------------------------
-# 3. Huấn luyện GRPO (mặc định) và DPO (tùy chọn)
-# ---------------------------------------------------------------------------
-
-def _train_grpo(
-    model: Any,
-    tokenizer: Any,
-    train_records: Sequence[Mapping[str, Any]],
-    imp_cfg: Mapping[str, Any],
-    serialization_fmt: str,
-    max_seq_length: int,
-    out_root: Path,
-    seed: int,
-) -> Tuple[Any, List[Dict[str, Any]], Dict[str, Any]]:
-    """Chạy GRPOTrainer với hàm thưởng tổng hợp (Triple-F1 + Format + Exact-Set)."""
-    import torch
-    from datasets import Dataset
-    from trl import GRPOConfig, GRPOTrainer
-
-    reward_weights = dict(imp_cfg.get("reward_weights", {"triple_f1": 0.7, "format_valid": 0.2, "exact_set": 0.1}))
-    reward_fn = make_grpo_reward_fn(reward_weights=reward_weights, serialization_fmt=serialization_fmt)
-
-    grpo_rows = [
-        {
-            "prompt": format_prompt(rec["text"], tokenizer=tokenizer, serialization_fmt=serialization_fmt),
-            "gold_triples": rec["triples"],
-        }
-        for rec in train_records
-    ]
-    grpo_dataset = Dataset.from_list(grpo_rows)
-
-    prefer_bf16 = bool(imp_cfg.get("bf16", True))
-    use_bf16 = bool(prefer_bf16 and torch.cuda.is_available() and torch.cuda.is_bf16_supported())
-    use_fp16 = bool((not use_bf16) and torch.cuda.is_available())
-    max_new_tokens = int(imp_cfg.get("decoding", {}).get("max_new_tokens", 256))
-
-    raw_grpo_args: Dict[str, Any] = {
-        "output_dir": str(out_root / "checkpoints"),
-        "num_train_epochs": float(imp_cfg.get("epochs", 1)),
-        "per_device_train_batch_size": int(imp_cfg.get("batch_size", 2)),
-        "gradient_accumulation_steps": int(imp_cfg.get("grad_accum_steps", 8)),
-        "learning_rate": float(imp_cfg.get("learning_rate", 5.0e-5)),
-        "num_generations": int(imp_cfg.get("num_generations", 4)),
-        "beta": float(imp_cfg.get("beta", 0.04)),
-        "max_prompt_length": max_seq_length,
-        "max_completion_length": max_new_tokens,
-        "logging_steps": int(imp_cfg.get("logging_steps", 10)),
-        "save_strategy": "epoch",
-        "save_total_limit": 2,
-        "bf16": use_bf16,
-        "fp16": use_fp16,
-        "seed": seed,
-        "report_to": "none",
-        "remove_unused_columns": False,
-    }
-    grpo_config = GRPOConfig(**_filter_kwargs(GRPOConfig.__init__, raw_grpo_args))
-
-    trainer_kwargs: Dict[str, Any] = {
-        "model": model,
-        "args": grpo_config,
-        "train_dataset": grpo_dataset,
-        "reward_funcs": [reward_fn],
-    }
-    trainer_params = inspect.signature(GRPOTrainer.__init__).parameters
-    if "processing_class" in trainer_params:
-        trainer_kwargs["processing_class"] = tokenizer
-    else:
-        trainer_kwargs["tokenizer"] = tokenizer
-
-    trainer = GRPOTrainer(**trainer_kwargs)
-    train_result = trainer.train()
-    return trainer, list(trainer.state.log_history), dict(train_result.metrics)
-
-
-def _build_dpo_pairs(
-    model: Any,
-    tokenizer: Any,
-    train_records: Sequence[Mapping[str, Any]],
-    reward_weights: Mapping[str, float],
-    serialization_fmt: str,
-    max_seq_length: int,
-    max_new_tokens: int = 256,
-    num_candidates: int = 2,
-) -> List[Dict[str, str]]:
-    """Tạo cặp sở thích `(prompt, chosen, rejected)` bằng cách chấm điểm candidate từ mô hình SFT."""
-    import torch
-    from tqdm import tqdm
-
-    model.config.use_cache = True
     model.eval()
+    prev_use_cache = getattr(model.config, "use_cache", True)
+    model.config.use_cache = True
+    prev_padding_side = tokenizer.padding_side
+    tokenizer.padding_side = "left"
     device = next(model.parameters()).device
-    pairs: List[Dict[str, str]] = []
+
+    pairs: List[Dict[str, Any]] = []
+    print(
+        f"[dpo-pairs] Sinh {num_generations} ứng viên/câu trên {len(selected)} mẫu train "
+        f"(temp={temperature}, top_p={top_p}) ...",
+        flush=True,
+    )
 
     with torch.no_grad():
-        for rec in tqdm(train_records, desc="[dpo:generate-pairs]"):
-            prompt = format_prompt(rec["text"], tokenizer=tokenizer, serialization_fmt=serialization_fmt)
-            gold_text = str(rec.get("target_text", "")).strip()
-            inputs = tokenizer(
-                prompt,
+        for start in range(0, len(selected), batch_size):
+            batch_recs = selected[start : start + batch_size]
+            prompts = [format_prompt(r["text"], tokenizer) for r in batch_recs]
+            enc = tokenizer(
+                prompts,
                 return_tensors="pt",
+                padding=True,
                 truncation=True,
-                max_length=max_seq_length,
+                max_length=320,
+                add_special_tokens=False,
             ).to(device)
+            prompt_width = enc["input_ids"].size(1)
 
-            output_ids = model.generate(
-                **inputs,
+            out_ids = model.generate(
+                **enc,
                 max_new_tokens=max_new_tokens,
                 do_sample=True,
-                temperature=0.7,
-                top_p=0.9,
-                num_return_sequences=max(num_candidates, 2),
+                temperature=temperature,
+                top_p=top_p,
+                num_return_sequences=num_generations,
                 pad_token_id=tokenizer.pad_token_id,
                 eos_token_id=tokenizer.eos_token_id,
             )
-            prompt_len = inputs["input_ids"].shape[1]
-            cands = tokenizer.batch_decode(output_ids[:, prompt_len:], skip_special_tokens=True)
-            scored = sorted(
-                [
-                    (
-                        compute_composite_reward(
-                            c.strip(),
-                            rec["triples"],
-                            reward_weights=reward_weights,
-                            serialization_fmt=serialization_fmt,
-                        ),
-                        c.strip(),
-                    )
+            gen_texts = tokenizer.batch_decode(out_ids[:, prompt_width:], skip_special_tokens=True)
+
+            for i, rec in enumerate(batch_recs):
+                cands = [t.strip() for t in gen_texts[i * num_generations : (i + 1) * num_generations]]
+                scored = [
+                    (c, *compute_triple_reward(c, rec["triples"], reward_weights, serialization_fmt))
                     for c in cands
-                ],
-                key=lambda x: x[0],
-            )
-            worst_score, worst_text = scored[0]
-            best_score, best_text = scored[-1]
+                    if c
+                ]
+                if not scored:
+                    continue
 
-            # Nếu mẫu tệ nhất vẫn thua gold_text -> ghép (gold_text, worst_text)
-            if worst_text and worst_score < 1.0 and worst_text != gold_text:
-                chosen = best_text if best_score >= 1.0 else gold_text
-                pairs.append({"prompt": prompt, "chosen": chosen, "rejected": worst_text})
+                # Chọn ứng viên tệ nhất làm `rejected` (thường chứa lỗi hallucination/thiếu bộ ba thật của SFT)
+                worst_text, worst_reward, _ = min(scored, key=lambda x: x[1])
+                chosen_text = rec["target_text"].strip()
+                margin = 1.0 - worst_reward
 
-    model.config.use_cache = False
-    model.train()
+                if worst_text != chosen_text and margin >= min_reward_margin:
+                    pairs.append(
+                        {
+                            "id": rec["id"],
+                            "text": rec["text"],
+                            "chosen": chosen_text,
+                            "rejected": worst_text,
+                            "rejected_reward": worst_reward,
+                            "margin": round(margin, 4),
+                        }
+                    )
+
+            done = min(start + batch_size, len(selected))
+            if done % (batch_size * 20) == 0 or done == len(selected):
+                print(
+                    f"  [dpo-pairs] Đã duyệt {done}/{len(selected)} mẫu -> thu được {len(pairs)} cặp học chất lượng",
+                    flush=True,
+                )
+
+    tokenizer.padding_side = prev_padding_side
+    model.config.use_cache = prev_use_cache
+
+    save_jsonl(pairs, cache_path)
+    print(f"[dpo-pairs] Đã lưu {len(pairs)} cặp preference tại {cache_path}")
     return pairs
 
 
-def _train_dpo(
+def _compute_completion_logps(
     model: Any,
-    tokenizer: Any,
-    train_records: Sequence[Mapping[str, Any]],
-    imp_cfg: Mapping[str, Any],
-    serialization_fmt: str,
-    max_seq_length: int,
-    out_root: Path,
-    seed: int,
-) -> Tuple[Any, List[Dict[str, Any]], Dict[str, Any]]:
-    """Chạy DPOTrainer dựa trên các cặp sở thích (chosen = gold/high-reward, rejected = low-reward)."""
+    input_ids: Any,
+    attention_mask: Any,
+    labels: Any,
+    compute_dtype: Any,
+) -> Any:
+    """Tính tổng log-prob trên các token target (`labels != -100`)."""
     import torch
-    from datasets import Dataset
-    from trl import DPOConfig, DPOTrainer
+    import torch.nn.functional as F
 
-    reward_weights = dict(imp_cfg.get("reward_weights", {"triple_f1": 0.7, "format_valid": 0.2, "exact_set": 0.1}))
-    max_new_tokens = int(imp_cfg.get("decoding", {}).get("max_new_tokens", 256))
-    pairs = _build_dpo_pairs(
-        model=model,
-        tokenizer=tokenizer,
-        train_records=train_records,
-        reward_weights=reward_weights,
-        serialization_fmt=serialization_fmt,
-        max_seq_length=max_seq_length,
-        max_new_tokens=max_new_tokens,
-        num_candidates=int(imp_cfg.get("num_generations", 2)),
-    )
-    if not pairs:
-        raise RuntimeError("Không tạo được cặp DPO nào (tất cả candidate đều khớp tuyệt đối đáp án).")
+    use_amp = input_ids.device.type == "cuda"
+    with torch.amp.autocast(device_type=input_ids.device.type, dtype=compute_dtype, enabled=use_amp):
+        logits = model(input_ids=input_ids, attention_mask=attention_mask).logits
 
-    dpo_dataset = Dataset.from_list(pairs)
-    prefer_bf16 = bool(imp_cfg.get("bf16", True))
-    use_bf16 = bool(prefer_bf16 and torch.cuda.is_available() and torch.cuda.is_bf16_supported())
-    use_fp16 = bool((not use_bf16) and torch.cuda.is_available())
+    # Dịch 1 bước chuẩn Causal LM: logits[:-1] dự đoán labels[1:]
+    shift_logits = logits[:, :-1, :].float()
+    shift_labels = labels[:, 1:]
+    valid_mask = shift_labels != -100
+    safe_labels = shift_labels.clamp(min=0)
 
-    raw_dpo_args: Dict[str, Any] = {
-        "output_dir": str(out_root / "checkpoints"),
-        "num_train_epochs": float(imp_cfg.get("epochs", 1)),
-        "per_device_train_batch_size": int(imp_cfg.get("batch_size", 2)),
-        "gradient_accumulation_steps": int(imp_cfg.get("grad_accum_steps", 8)),
-        "learning_rate": float(imp_cfg.get("learning_rate", 5.0e-5)),
-        "beta": float(imp_cfg.get("beta", 0.04)),
-        "max_length": max_seq_length + max_new_tokens,
-        "max_prompt_length": max_seq_length,
-        "logging_steps": int(imp_cfg.get("logging_steps", 10)),
-        "save_strategy": "epoch",
-        "save_total_limit": 2,
-        "bf16": use_bf16,
-        "fp16": use_fp16,
-        "seed": seed,
-        "report_to": "none",
+    log_probs = F.log_softmax(shift_logits, dim=-1)
+    per_token_logp = log_probs.gather(dim=-1, index=safe_labels.unsqueeze(-1)).squeeze(-1)
+    return (per_token_logp * valid_mask.float()).sum(dim=-1)
+
+
+def _collate_dpo_batch(batch: Sequence[Dict[str, Any]], tokenizer: Any, max_seq_length: int) -> Dict[str, Any]:
+    """Đệm batch DPO gồm cả nhánh `chosen` và nhánh `rejected` (cùng mask `-100` phần prompt)."""
+    import torch
+
+    eos_id = int(tokenizer.eos_token_id)
+    pad_id = int(tokenizer.pad_token_id)
+
+    def _pack(key: str) -> Tuple[Any, Any, Any]:
+        encoded = []
+        for rec in batch:
+            p_ids = tokenizer.encode(format_prompt(rec["text"], tokenizer), add_special_tokens=False)
+            t_ids = tokenizer.encode(rec[key], add_special_tokens=False)
+            encoded.append(build_completion_only_example(p_ids, t_ids, eos_id, max_seq_length, True))
+
+        max_len = max(len(x["input_ids"]) for x in encoded)
+        ids, mask, lbls = [], [], []
+        for x in encoded:
+            pad_n = max_len - len(x["input_ids"])
+            ids.append(x["input_ids"] + [pad_id] * pad_n)
+            mask.append(x["attention_mask"] + [0] * pad_n)
+            lbls.append(x["labels"] + [-100] * pad_n)
+        return (
+            torch.tensor(ids, dtype=torch.long),
+            torch.tensor(mask, dtype=torch.long),
+            torch.tensor(lbls, dtype=torch.long),
+        )
+
+    c_ids, c_mask, c_lbl = _pack("chosen")
+    r_ids, r_mask, r_lbl = _pack("rejected")
+    return {
+        "chosen_ids": c_ids,
+        "chosen_mask": c_mask,
+        "chosen_labels": c_lbl,
+        "rejected_ids": r_ids,
+        "rejected_mask": r_mask,
+        "rejected_labels": r_lbl,
     }
-    dpo_config = DPOConfig(**_filter_kwargs(DPOConfig.__init__, raw_dpo_args))
-
-    trainer_kwargs: Dict[str, Any] = {
-        "model": model,
-        "ref_model": None,
-        "args": dpo_config,
-        "train_dataset": dpo_dataset,
-    }
-    trainer_params = inspect.signature(DPOTrainer.__init__).parameters
-    if "processing_class" in trainer_params:
-        trainer_kwargs["processing_class"] = tokenizer
-    else:
-        trainer_kwargs["tokenizer"] = tokenizer
-
-    trainer = DPOTrainer(**trainer_kwargs)
-    train_result = trainer.train()
-    return trainer, list(trainer.state.log_history), dict(train_result.metrics)
 
 
-# ---------------------------------------------------------------------------
-# 4. Pipeline huấn luyện cải tiến & suy luận
-# ---------------------------------------------------------------------------
-
-def train_improved(
+def run_improved_training(
     config_path: Path | str = Path("configs/llm.yaml"),
-    sft_checkpoint: Path | str = Path("outputs/llm_sft_base/best_model"),
-    output_dir: Optional[Path | str] = None,
-    run_name: str = "llm_improved",
-    max_train_samples: Optional[int] = None,
+    variant: str = "improved",
+    epochs_override: Optional[int] = None,
+    max_samples: Optional[int] = None,
+    skip_predict: bool = False,
 ) -> Dict[str, Any]:
-    """Chạy huấn luyện cải tiến sau SFT (GRPO hoặc DPO theo `configs/llm.yaml`)."""
-    cfg = load_config(config_path)
+    """Chạy huấn luyện cải tiến bằng Reward-Guided DPO từ SFT adapter."""
+    import torch
+    import torch.nn.functional as F
+    from peft import PeftModel
+    from torch.utils.data import DataLoader
+    from transformers import get_cosine_schedule_with_warmup
+
+    cfg = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
+    if variant not in cfg:
+        raise ValueError(f"Không tìm thấy profile {variant!r} trong {config_path}")
+
     seed = int(cfg.get("seed", 42))
     set_seed(seed)
+    _enable_fast_cuda_math()
 
-    data_cfg = cfg.get("data", {})
-    model_cfg = cfg.get("model", {})
-    imp_cfg = cfg.get("improved", {})
+    data_cfg = cfg["data"]
+    model_cfg = cfg["model"]
+    imp_cfg = cfg[variant]
 
+    run_name = f"llm_{variant}"
     processed_dir = Path(data_cfg.get("processed_dir", "data/processed"))
     serialization_fmt = str(data_cfg.get("serialization", "tagged"))
-    max_seq_length = int(data_cfg.get("max_seq_length", 512))
+    max_seq_length = int(data_cfg.get("max_seq_length", 384))
 
-    pretrained_name = str(model_cfg.get("pretrained_name", "Qwen/Qwen2.5-1.5B-Instruct"))
-    load_in_4bit = bool(model_cfg.get("load_in_4bit", True))
+    pretrained_name = str(model_cfg["pretrained_name"])
+    load_in_4bit = bool(model_cfg.get("load_in_4bit", False))
     prefer_bf16 = bool(imp_cfg.get("bf16", True))
-    method = str(imp_cfg.get("method", "grpo")).lower()
 
-    out_root = Path(output_dir) if output_dir else Path("outputs") / run_name
-    out_root.mkdir(parents=True, exist_ok=True)
-    best_model_dir = out_root / "best_model"
+    sft_adapter_dir = Path(imp_cfg.get("sft_adapter_dir", "outputs/checkpoints/llm_sft_base/best_adapter"))
+    if not sft_adapter_dir.exists():
+        raise FileNotFoundError(
+            f"Chưa tìm thấy SFT adapter tại {sft_adapter_dir}. Hãy chạy `--variant sft_base` trước!"
+        )
 
-    train_records = load_jsonl(processed_dir / "train.jsonl")
-    if max_train_samples is not None:
-        train_records = train_records[:max_train_samples]
+    ckpt_dir = Path("outputs/checkpoints") / run_name
+    best_adapter_dir = ckpt_dir / "best_adapter"
+    log_dir = Path("outputs/logs") / run_name
+    pred_dir = Path("outputs/predictions")
+    fig_dir = Path("results/figures")
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
 
-    print(
-        f"[improved:{method}] Init from {sft_checkpoint} | "
-        f"base={pretrained_name} | train={len(train_records)}"
-    )
-
-    model, tokenizer = _load_trainable_sft_model(
-        sft_checkpoint=sft_checkpoint,
+    # 1. Nạp base model 1 lần duy nhất + 2 adapter ("policy" trainable và "ref" đóng băng từ SFT)
+    base_model, tokenizer, compute_dtype = load_base_model_and_tokenizer(
         pretrained_name=pretrained_name,
         load_in_4bit=load_in_4bit,
         prefer_bf16=prefer_bf16,
     )
+    model = PeftModel.from_pretrained(base_model, str(sft_adapter_dir), adapter_name="policy", is_trainable=True)
+    model.load_adapter(str(sft_adapter_dir), adapter_name="ref", is_trainable=False)
+    model.set_adapter("policy")
+
     param_info = count_parameters(model)
     hw_info = get_hardware_info()
+    device = next(model.parameters()).device
+    print(
+        f"[llm-dpo] {run_name} ({pretrained_name}) từ SFT {sft_adapter_dir} | "
+        f"trainable={param_info['trainable_params']:,} ({param_info['trainable_percent']:.2f}%)"
+    )
 
     with RunTimer() as timer:
-        if method == "grpo":
-            trainer, log_history, train_metrics = _train_grpo(
-                model=model,
-                tokenizer=tokenizer,
-                train_records=train_records,
-                imp_cfg=imp_cfg,
-                serialization_fmt=serialization_fmt,
-                max_seq_length=max_seq_length,
-                out_root=out_root,
-                seed=seed,
-            )
-        elif method == "dpo":
-            trainer, log_history, train_metrics = _train_dpo(
-                model=model,
-                tokenizer=tokenizer,
-                train_records=train_records,
-                imp_cfg=imp_cfg,
-                serialization_fmt=serialization_fmt,
-                max_seq_length=max_seq_length,
-                out_root=out_root,
-                seed=seed,
-            )
-        else:
-            raise ValueError(f"Phương pháp cải tiến không được hỗ trợ: {method!r} (chỉ hỗ trợ 'grpo' | 'dpo')")
+        # 2. Sinh tập cặp sở thích (chosen, rejected) có dẫn hướng bằng Triple-F1 + Format Reward
+        train_recs = load_jsonl(processed_dir / "train.jsonl")
+        num_source = int(imp_cfg.get("num_pref_source", 2500))
+        if max_samples is not None:
+            num_source = min(num_source, max_samples)
 
-    trainer.save_model(str(best_model_dir))
-    tokenizer.save_pretrained(str(best_model_dir))
-    print(f"[improved:{method}] Saved improved model/adapter -> {best_model_dir}")
-
-    # Trích xuất loss & reward từ log_history để vẽ biểu đồ báo cáo
-    losses = [round(float(e["loss"]), 6) for e in log_history if "loss" in e]
-    rewards = [
-        round(float(e["reward"]), 6)
-        for e in log_history
-        if "reward" in e
-    ]
-    loss_fig = plot_loss_curves(
-        curves={f"{method}_loss": losses},
-        save_path=Path("results/figures") / f"{run_name}_loss.png",
-        title=f"{run_name} ({method.upper()}) — Training Loss",
-        xlabel="Logging Step",
-        ylabel="Loss",
-    )
-    reward_fig = None
-    if rewards:
-        reward_fig = plot_loss_curves(
-            curves={"composite_reward": rewards},
-            save_path=Path("results/figures") / f"{run_name}_reward.png",
-            title=f"{run_name} ({method.upper()}) — Composite Triple-F1 Reward",
-            xlabel="Logging Step",
-            ylabel="Reward",
-        )
-
-    summary = {
-        "run_name": run_name,
-        "method": method,
-        "pretrained_name": pretrained_name,
-        "sft_checkpoint": str(sft_checkpoint),
-        "load_in_4bit": load_in_4bit,
-        "seed": seed,
-        "improved_config": dict(imp_cfg),
-        "num_train_examples": len(train_records),
-        "parameters": param_info,
-        "hardware": hw_info,
-        "runtime": timer.summary(),
-        "train_metrics": train_metrics,
-        "best_model_dir": str(best_model_dir),
-        "loss_figure": str(loss_fig) if loss_fig else None,
-        "reward_figure": str(reward_fig) if reward_fig else None,
-    }
-    save_json(summary, out_root / "train_summary.json")
-    save_json(log_history, out_root / "trainer_log_history.json")
-    return summary
-
-
-def predict_improved(
-    config_path: Path | str = Path("configs/llm.yaml"),
-    checkpoint_dir: Optional[Path | str] = None,
-    run_name: str = "llm_improved",
-    splits: Sequence[str] = ("val", "test"),
-    eval_batch_size: int = 4,
-    max_eval_samples: Optional[int] = None,
-) -> Dict[str, Path]:
-    """Chạy suy luận cho mô hình Bài 2 cải tiến (mặc định Beam Search `num_beams=4`)."""
-    cfg = load_config(config_path)
-    set_seed(int(cfg.get("seed", 42)))
-
-    data_cfg = cfg.get("data", {})
-    model_cfg = cfg.get("model", {})
-    imp_cfg = cfg.get("improved", {})
-
-    processed_dir = Path(data_cfg.get("processed_dir", "data/processed"))
-    serialization_fmt = str(data_cfg.get("serialization", "tagged"))
-    max_seq_length = int(data_cfg.get("max_seq_length", 512))
-
-    pretrained_name = str(model_cfg.get("pretrained_name", "Qwen/Qwen2.5-1.5B-Instruct"))
-    load_in_4bit = bool(model_cfg.get("load_in_4bit", True))
-    prefer_bf16 = bool(imp_cfg.get("bf16", True))
-
-    ckpt = Path(checkpoint_dir) if checkpoint_dir else Path("outputs") / run_name / "best_model"
-    model, tokenizer = load_model_for_inference(
-        checkpoint_dir=ckpt,
-        pretrained_name=pretrained_name,
-        load_in_4bit=load_in_4bit,
-        prefer_bf16=prefer_bf16,
-    )
-
-    outputs: Dict[str, Path] = {}
-    for split in splits:
-        records = load_jsonl(processed_dir / f"{split}.jsonl")
-        if max_eval_samples is not None:
-            records = records[:max_eval_samples]
-        out_path = Path("outputs/predictions") / f"{run_name}_{split}.jsonl"
-        outputs[split] = generate_predictions(
+        pairs_cache = ckpt_dir / ("dpo_pairs_smoke.jsonl" if max_samples is not None else "dpo_pairs.jsonl")
+        pairs = generate_preference_pairs(
             model=model,
             tokenizer=tokenizer,
-            records=records,
-            out_path=out_path,
-            model_tag=run_name,
+            train_records=train_recs,
+            cache_path=pairs_cache,
+            num_source=num_source,
+            num_generations=int(imp_cfg.get("num_generations", 4)),
+            temperature=float(imp_cfg.get("sample_temperature", 0.7)),
+            top_p=float(imp_cfg.get("sample_top_p", 0.9)),
+            min_reward_margin=float(imp_cfg.get("min_reward_margin", 0.15)),
+            reward_weights=imp_cfg.get("reward_weights"),
             serialization_fmt=serialization_fmt,
-            decoding_cfg=imp_cfg.get("decoding", {"do_sample": False, "num_beams": 4, "max_new_tokens": 256}),
-            batch_size=eval_batch_size,
-            max_input_length=max_seq_length,
+            max_new_tokens=int(imp_cfg.get("decoding", {}).get("max_new_tokens", 220)),
+            batch_size=max(4, int(imp_cfg.get("infer_batch_size", 64)) // 4),
+            seed=seed,
         )
-    return outputs
+        if not pairs:
+            raise RuntimeError("Không tạo được cặp preference nào (hãy giảm min_reward_margin hoặc tăng num_pref_source).")
 
+        # 3. Huấn luyện DPO trên adapter `"policy"` (đối chiếu với `"ref"` đóng băng)
+        model.config.use_cache = False
+        use_grad_ckpt = _should_enable_grad_checkpointing(imp_cfg.get("gradient_checkpointing", "auto"), device)
+        if use_grad_ckpt:
+            _enable_grad_checkpointing(model)
 
-def run_improved_pipeline(
-    config_path: Path | str = Path("configs/llm.yaml"),
-    mode: str = "all",
-    run_name: str = "llm_improved",
-    sft_checkpoint: Path | str = Path("outputs/llm_sft_base/best_model"),
-    output_dir: Optional[Path | str] = None,
-    checkpoint_dir: Optional[Path | str] = None,
-    splits: Sequence[str] = ("val", "test"),
-    eval_batch_size: int = 4,
-    max_train_samples: Optional[int] = None,
-    max_eval_samples: Optional[int] = None,
-) -> Dict[str, Any]:
-    """Hàm điều phối gọn cho `scripts/run_train.py` hoặc CLI trực tiếp."""
-    result: Dict[str, Any] = {}
-    ckpt = checkpoint_dir
-    if mode in ("train", "all"):
-        summary = train_improved(
-            config_path=config_path,
-            sft_checkpoint=sft_checkpoint,
-            output_dir=output_dir,
-            run_name=run_name,
-            max_train_samples=max_train_samples,
+        epochs = int(epochs_override if epochs_override is not None else imp_cfg.get("epochs", 1))
+        batch_size = int(imp_cfg.get("batch_size", 8))
+        grad_accum = int(imp_cfg.get("grad_accum_steps", 2))
+        lr = float(imp_cfg.get("learning_rate", 5e-5))
+        beta = float(imp_cfg.get("beta", 0.1))
+        grad_clip = float(imp_cfg.get("grad_clip", 1.0))
+
+        loader = DataLoader(
+            pairs,
+            batch_size=batch_size,
+            shuffle=True,
+            pin_memory=(device.type == "cuda"),
+            collate_fn=lambda b: _collate_dpo_batch(b, tokenizer, max_seq_length),
         )
-        result["train_summary"] = summary
-        ckpt = summary["best_model_dir"]
-    if mode in ("predict", "all"):
-        preds = predict_improved(
-            config_path=config_path,
-            checkpoint_dir=ckpt,
-            run_name=run_name,
-            splits=splits,
-            eval_batch_size=eval_batch_size,
-            max_eval_samples=max_eval_samples,
+        trainable_params = [p for p in model.parameters() if p.requires_grad]
+        optimizer = torch.optim.AdamW(trainable_params, lr=lr, weight_decay=0.01)
+        total_steps = max(1, epochs * math.ceil(len(loader) / grad_accum))
+        scheduler = get_cosine_schedule_with_warmup(
+            optimizer,
+            int(total_steps * float(imp_cfg.get("warmup_ratio", 0.1))),
+            total_steps,
         )
-        result["predictions"] = {k: str(v) for k, v in preds.items()}
-    return result
 
+        step_losses: List[float] = []
+        step_margins: List[float] = []
+        step_accs: List[float] = []
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Bài 2 (Cải tiến): Tối ưu Post-SFT bằng GRPO/DPO.")
-    parser.add_argument("--config", type=Path, default=Path("configs/llm.yaml"), help="File YAML cấu hình.")
-    parser.add_argument("--mode", choices=["train", "predict", "all"], default="all", help="Chế độ chạy.")
-    parser.add_argument("--run-name", type=str, default="llm_improved", help="Tên thực nghiệm.")
-    parser.add_argument(
-        "--sft-checkpoint",
-        type=Path,
-        default=Path("outputs/llm_sft_base/best_model"),
-        help="Checkpoint/adapter SFT dùng làm điểm khởi đầu.",
+        for epoch in range(1, epochs + 1):
+            model.train()
+            optimizer.zero_grad(set_to_none=True)
+            ep_loss, ep_acc, ep_margin, n_batches = 0.0, 0.0, 0.0, 0
+
+            for step_idx, batch in enumerate(loader, 1):
+                c_ids = batch["chosen_ids"].to(device, non_blocking=True)
+                c_mask = batch["chosen_mask"].to(device, non_blocking=True)
+                c_lbl = batch["chosen_labels"].to(device, non_blocking=True)
+                r_ids = batch["rejected_ids"].to(device, non_blocking=True)
+                r_mask = batch["rejected_mask"].to(device, non_blocking=True)
+                r_lbl = batch["rejected_labels"].to(device, non_blocking=True)
+
+                # Tính log-prob tham chiếu từ adapter "ref" (đóng băng, không tính gradient)
+                model.set_adapter("ref")
+                with torch.no_grad():
+                    ref_c = _compute_completion_logps(model, c_ids, c_mask, c_lbl, compute_dtype)
+                    ref_r = _compute_completion_logps(model, r_ids, r_mask, r_lbl, compute_dtype)
+
+                # Tính log-prob chính sách hiện tại từ adapter "policy"
+                model.set_adapter("policy")
+                pol_c = _compute_completion_logps(model, c_ids, c_mask, c_lbl, compute_dtype)
+                pol_r = _compute_completion_logps(model, r_ids, r_mask, r_lbl, compute_dtype)
+
+                # Hàm mất mát DPO chuẩn: -log sigmoid(beta * ((pol_c - ref_c) - (pol_r - ref_r)))
+                chosen_rewards = beta * (pol_c - ref_c)
+                rejected_rewards = beta * (pol_r - ref_r)
+                margin = chosen_rewards - rejected_rewards
+                loss = -F.logsigmoid(margin).mean()
+
+                (loss / grad_accum).backward()
+
+                ep_loss += float(loss.item())
+                ep_margin += float(margin.mean().item())
+                ep_acc += float((margin > 0).float().mean().item())
+                n_batches += 1
+
+                if step_idx % grad_accum == 0 or step_idx == len(loader):
+                    torch.nn.utils.clip_grad_norm_(trainable_params, grad_clip)
+                    optimizer.step()
+                    scheduler.step()
+                    optimizer.zero_grad(set_to_none=True)
+
+                    step_losses.append(round(ep_loss / n_batches, 5))
+                    step_margins.append(round(ep_margin / n_batches, 5))
+                    step_accs.append(round(ep_acc / n_batches, 5))
+
+            print(
+                f"[DPO Epoch {epoch:02d}/{epochs:02d}] loss={ep_loss/max(n_batches,1):.4f} | "
+                f"reward_acc={ep_acc/max(n_batches,1)*100:.1f}% | "
+                f"reward_margin={ep_margin/max(n_batches,1):.4f}",
+                flush=True,
+            )
+
+        # Lưu adapter "policy" sau DPO
+        model.set_adapter("policy")
+        best_adapter_dir.mkdir(parents=True, exist_ok=True)
+        model.save_pretrained(best_adapter_dir, selected_adapters=["policy"])
+        tokenizer.save_pretrained(best_adapter_dir)
+
+    # 4. Lưu log đầy đủ & vẽ biểu đồ DPO Loss
+    train_log: Dict[str, Any] = {
+        "run_name": run_name,
+        "variant": variant,
+        "method": "reward_guided_dpo",
+        "seed": seed,
+        "pretrained_name": pretrained_name,
+        "sft_adapter_dir": str(sft_adapter_dir),
+        "num_preference_pairs": len(pairs),
+        "dpo_config": {
+            "beta": beta,
+            "reward_weights": imp_cfg.get("reward_weights"),
+            "min_reward_margin": imp_cfg.get("min_reward_margin", 0.15),
+            "epochs": epochs,
+            "batch_size": batch_size,
+            "grad_accum_steps": grad_accum,
+            "learning_rate": lr,
+        },
+        "decoding_config": imp_cfg.get("decoding", {"do_sample": False, "num_beams": 1, "max_new_tokens": 220}),
+        "hardware": hw_info,
+        "parameters": param_info,
+        "step_losses": step_losses,
+        "step_reward_margins": step_margins,
+        "step_reward_accs": step_accs,
+        "runtime": timer.summary(),
+        "best_adapter_dir": str(best_adapter_dir),
+    }
+    save_json(train_log, log_dir / "train_log.json")
+    plot_loss_curves(
+        {"DPO Loss": step_losses},
+        save_path=fig_dir / f"{run_name}_loss.png",
+        title=f"{run_name} ({pretrained_name}) — Reward-Guided DPO Loss",
+        xlabel="Optimizer Step",
     )
-    parser.add_argument("--output-dir", type=Path, default=None, help="Thư mục lưu checkpoint/log cải tiến.")
-    parser.add_argument("--checkpoint", type=Path, default=None, help="Checkpoint cải tiến khi chạy predict.")
-    parser.add_argument("--splits", nargs="+", default=["val", "test"], help="Các tập cần sinh dự đoán.")
-    parser.add_argument("--eval-batch-size", type=int, default=4, help="Batch size khi suy luận beam search.")
-    parser.add_argument("--max-train-samples", type=int, default=None, help="Giới hạn mẫu train (smoke test).")
-    parser.add_argument("--max-eval-samples", type=int, default=None, help="Giới hạn mẫu val/test (smoke test).")
-    return parser.parse_args()
 
+    # 5. Chạy dự đoán trên val & test bằng adapter "policy" sau DPO
+    if not skip_predict:
+        model.set_adapter("policy")
+        decoding_cfg = imp_cfg.get("decoding", {"do_sample": False, "num_beams": 1, "max_new_tokens": 220})
+        infer_bs = int(imp_cfg.get("infer_batch_size", 16))
+        for split_name in ["val", "test"]:
+            predict_split_llm(
+                model=model,
+                tokenizer=tokenizer,
+                split_jsonl=processed_dir / f"{split_name}.jsonl",
+                out_pred_path=pred_dir / f"{run_name}_{split_name}.jsonl",
+                run_name=run_name,
+                decoding_cfg=decoding_cfg,
+                batch_size=infer_bs,
+                serialization_fmt=serialization_fmt,
+                max_samples=max_samples,
+            )
 
-def main() -> None:
-    args = parse_args()
-    run_improved_pipeline(
-        config_path=args.config,
-        mode=args.mode,
-        run_name=args.run_name,
-        sft_checkpoint=args.sft_checkpoint,
-        output_dir=args.output_dir,
-        checkpoint_dir=args.checkpoint,
-        splits=args.splits,
-        eval_batch_size=args.eval_batch_size,
-        max_train_samples=args.max_train_samples,
-        max_eval_samples=args.max_eval_samples,
-    )
-
-
-if __name__ == "__main__":
-    main()
+    return train_log

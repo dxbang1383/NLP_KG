@@ -50,4 +50,3 @@ outputs/*
 *.toc
 *.vrb
 *.xdv
-report/*.pdf

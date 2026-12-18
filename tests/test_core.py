@@ -323,5 +323,47 @@ class TestTransformerFromScratch(unittest.TestCase):
             self.assertTrue(all(1 <= len(seq) <= 5 for seq in beam_out))
 
 
+class TestPart2LLMHelpers(unittest.TestCase):
+    """Kiểm thử 2 phần lõi bắt buộc của Bài 2: mask `-100` phần prompt & hàm thưởng Triple-F1 cho DPO."""
+
+    def test_completion_only_loss_masking(self) -> None:
+        from src.llm.train_sft import build_completion_only_example
+
+        prompt_ids = [10, 20, 30, 40]
+        target_ids = [50, 60]
+        eos_id = 2
+        ex = build_completion_only_example(
+            prompt_ids=prompt_ids,
+            target_ids=target_ids,
+            eos_token_id=eos_id,
+            max_seq_length=32,
+            completion_only_loss=True,
+        )
+        self.assertEqual(ex["input_ids"], [10, 20, 30, 40, 50, 60, 2])
+        # Toàn bộ 4 token prompt phải mang nhãn -100; chỉ 3 token trả lời (+eos) được tính loss
+        self.assertEqual(ex["labels"], [-100, -100, -100, -100, 50, 60, 2])
+        self.assertEqual(ex["attention_mask"], [1] * 7)
+
+    def test_dpo_triple_reward_scoring(self) -> None:
+        from src.llm.train_improved import compute_triple_reward
+
+        gold = [["Aarhus", "leader", "Jacob_Bundsgaard"], ["Aarhus", "country", "Denmark"]]
+        # 1) Khớp 100% + đúng format -> thưởng tối đa 1.0
+        r_perfect, comp = compute_triple_reward(
+            "<subj> Aarhus <rel> country <obj> Denmark <sep> <subj> Aarhus <rel> leader <obj> Jacob_Bundsgaard",
+            gold,
+        )
+        self.assertAlmostEqual(r_perfect, 1.0, places=5)
+        self.assertEqual(comp["exact_set"], 1.0)
+
+        # 2) Đúng 1/2 bộ ba, đúng format -> F1 = 2/3, format = 1, exact = 0 -> 0.7*(2/3) + 0.2 = 0.666667
+        r_partial, _ = compute_triple_reward("<subj> Aarhus <rel> leader <obj> Jacob_Bundsgaard", gold)
+        self.assertAlmostEqual(r_partial, 0.7 * (2 / 3) + 0.2, places=5)
+
+        # 3) Chuỗi rác lỗi định dạng -> thưởng 0.0
+        r_bad, _ = compute_triple_reward("invalid output text", gold)
+        self.assertAlmostEqual(r_bad, 0.0, places=5)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

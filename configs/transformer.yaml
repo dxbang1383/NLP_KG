@@ -1,56 +1,56 @@
-# Cấu hình Bài 1: Transformer Encoder-Decoder từ đầu + dữ liệu WebNLG+ 2020
-seed: 42                          # Seed ngẫu nhiên cố định để tái lập kết quả
+# Part 1 (50%): From-scratch Transformer Encoder-Decoder + shared WebNLG+ 2020 settings
+seed: 42
 
 data:
-  hf_name: "GEM/web_nlg"          # Tên dataset trên HuggingFace
-  subset: "en"                    # Bản tiếng Anh
-  raw_dir: "data/raw"             # Thư mục lưu file JSON gốc
-  processed_dir: "data/processed" # Thư mục lưu train/val/test.jsonl
-  serialization: "tagged"         # Định dạng chuỗi bộ ba: <subj> S <rel> P <obj> O <sep> ...
-  max_source_len: 256             # Độ dài token tối đa của câu tiếng Anh đầu vào
-  max_target_len: 256             # Độ dài token tối đa của chuỗi bộ ba đầu ra
+  hf_name: "GEM/web_nlg"
+  subset: "en"
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  serialization: "tagged" # <subj> S <rel> P <obj> O <sep> ...
+  max_source_len: 256
+  max_target_len: 256
 
 tokenizer:
-  type: "bpe"                     # Thuật toán tách từ (Byte-Pair Encoding)
-  vocab_size: 16000               # Kích thước từ điển (chỉ train trên tập train)
-  min_frequency: 2                # Tần suất tối thiểu để giữ 1 subword
-  save_dir: "outputs/tokenizers/bpe_train_only" # Nơi lưu tokenizer.json
+  type: "bpe"
+  vocab_size: 16000
+  min_frequency: 2
+  save_dir: "outputs/tokenizers/bpe_train_only"
 
-# Chọn profile khi chạy: --variant base | improved
+# Select variant via CLI: --variant base | improved
 base:
-  n_enc_layers: 6                 # Số lớp Encoder (chuẩn gốc 2017)
-  n_dec_layers: 6                 # Số lớp Decoder (chuẩn gốc 2017)
-  d_model: 512                    # Số chiều vector ẩn của mỗi token
-  n_heads: 8                      # Số đầu Multi-Head Attention (d_k = 512 / 8 = 64)
-  d_ff: 2048                      # Số chiều ẩn của lớp Feed-Forward Network
-  dropout: 0.1                    # Tỷ lệ dropout chống overfit
-  pos_encoding: "sinusoidal"      # Mã hóa vị trí sin/cos cố định
-  norm_type: "layernorm"          # Chuẩn hóa LayerNorm gốc
-  norm_first: false               # false = Post-LN (gốc 2017), true = Pre-LN
-  ffn_type: "relu"                # Hàm kích hoạt FFN chuẩn ReLU
-  tie_embeddings: false           # Có dùng chung trọng số Embedding và lớp chiếu đầu ra không
-  epochs: 30                      # Số vòng huấn luyện
-  batch_size: 32                  # Số mẫu mỗi batch
-  learning_rate: 5.0e-4           # Tốc độ học đỉnh
-  warmup_steps: 4000              # Số bước đầu tăng dần LR từ 0 lên đỉnh
-  label_smoothing: 0.0            # Hệ số làm mượt nhãn cho Cross-Entropy Loss
-  decoding: { strategy: "beam", beam_size: 4, length_penalty: 0.6, max_new_tokens: 256 } # Sinh chuỗi: greedy/beam, số nhánh, phạt độ dài, số token tối đa
+  n_enc_layers: 6
+  n_dec_layers: 6
+  d_model: 512
+  n_heads: 8
+  d_ff: 2048
+  dropout: 0.1
+  pos_encoding: "sinusoidal"
+  norm_type: "layernorm"
+  norm_first: false
+  ffn_type: "relu"
+  tie_embeddings: false
+  epochs: 30
+  batch_size: 32
+  learning_rate: 5.0e-4
+  warmup_steps: 4000
+  label_smoothing: 0.0
+  decoding: { strategy: "beam", beam_size: 4, length_penalty: 0.6, max_new_tokens: 256 }
 
 improved:
-  n_enc_layers: 6                 # Số lớp Encoder
-  n_dec_layers: 6                 # Số lớp Decoder
-  d_model: 512                    # Số chiều vector ẩn
-  n_heads: 8                      # Số đầu Multi-Head Attention
-  d_ff: 2048                      # Số chiều ẩn FFN
-  dropout: 0.15                   # Tăng nhẹ dropout để giảm overfit trên 35k câu
-  pos_encoding: "rope"            # Mã hóa vị trí xoay tương đối (RoPE)
-  norm_type: "rmsnorm"            # Chuẩn hóa RMSNorm (nhẹ và ổn định hơn)
-  norm_first: true                # Pre-LN giúp hội tụ ổn định hơn
-  ffn_type: "swiglu"              # FFN cải tiến dùng cổng SwiGLU
-  tie_embeddings: true            # Chia sẻ trọng số Embedding <-> Output Projection (giảm tham số, giảm overfit)
-  epochs: 30                      # Số vòng huấn luyện
-  batch_size: 32                  # Số mẫu mỗi batch
-  learning_rate: 3.0e-4           # Tốc độ học đỉnh (nhỏ hơn nhẹ cho Pre-LN + Cosine)
-  warmup_steps: 2000              # Số bước warmup
-  label_smoothing: 0.1            # Làm mượt nhãn giúp tổng quát tốt hơn
-  decoding: { strategy: "beam", beam_size: 5, length_penalty: 0.8, max_new_tokens: 256 } # Beam Search 5 nhánh, ưu tiên chuỗi đủ dài hơn
+  n_enc_layers: 6
+  n_dec_layers: 6
+  d_model: 512
+  n_heads: 8
+  d_ff: 2048
+  dropout: 0.15
+  pos_encoding: "rope"
+  norm_type: "rmsnorm"
+  norm_first: true
+  ffn_type: "swiglu"
+  tie_embeddings: true
+  epochs: 30
+  batch_size: 32
+  learning_rate: 3.0e-4
+  warmup_steps: 2000
+  label_smoothing: 0.1
+  decoding: { strategy: "beam", beam_size: 5, length_penalty: 0.8, max_new_tokens: 256 }

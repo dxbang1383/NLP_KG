@@ -1,38 +1,51 @@
-# Cấu hình Bài 2: Fine-tuning Pretrained LLM (< 3B tham số)
-seed: 42                          # Seed ngẫu nhiên cố định để tái lập kết quả
+# Cấu hình fine-tuning Pretrained LLM (< 3B) cho Text -> Triples
+seed: 42                          # Seed cố định
 
 data:
-  processed_dir: "data/processed" # Thư mục chứa train/val/test.jsonl dùng chung
-  serialization: "tagged"         # Định dạng chuỗi bộ ba: <subj> S <rel> P <obj> O <sep> ...
-  max_seq_length: 512             # Tổng độ dài tối đa của [Prompt + Đáp án]
+  processed_dir: "data/processed" # Thư mục chứa train/val/test.jsonl
+  serialization: "tagged"         # Định dạng bộ ba: <subj> S <rel> P <obj> O <sep> ...
+  max_seq_length: 384             # Độ dài tối đa chuỗi [prompt + target]
 
 model:
-  pretrained_name: "Qwen/Qwen2.5-1.5B-Instruct" # Model pretrained < 3B (hoặc Llama-3.2-1B, Gemma-2-2B...)
-  load_in_4bit: true              # Nén trọng số gốc xuống 4-bit (QLoRA) để tiết kiệm VRAM
+  pretrained_name: "Qwen/Qwen2.5-1.5B-Instruct" # Model pretrained (< 3B tham số)
+  load_in_4bit: false             # true nếu cần QLoRA 4-bit trên GPU VRAM nhỏ (T4)
 
 sft_base:
   peft_method: "lora"             # Phương pháp fine-tune: lora | full
   lora_r: 16                      # Rank của ma trận LoRA
-  lora_alpha: 32                  # Hệ số nhân cập nhật LoRA (thường = 2 * lora_r)
+  lora_alpha: 32                  # Hệ số scaling LoRA
   lora_dropout: 0.05              # Dropout trong nhánh LoRA
-  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"] # Các lớp Linear gắn LoRA
-  completion_only_loss: true      # Chỉ tính loss trên phần bộ ba trả lời (mask -100 phần prompt)
-  epochs: 3                       # Số vòng huấn luyện
-  batch_size: 4                   # Số mẫu mỗi bước trên GPU
-  grad_accum_steps: 8             # Số bước cộng dồn gradient (batch hiệu dụng = 4 * 8 = 32)
-  learning_rate: 2.0e-4           # Tốc độ học cho LoRA
-  warmup_ratio: 0.05              # Tỷ lệ số bước đầu dùng để warmup LR
-  bf16: true                      # Dùng bfloat16 (tự đổi sang fp16 nếu chạy GPU T4)
-  decoding: { do_sample: false, num_beams: 1, max_new_tokens: 256 } # Sinh greedy (không random), tối đa 256 token
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"] # Các lớp gắn LoRA
+  completion_only_loss: true      # Mask -100 phần prompt, chỉ tính loss phần target
+  epochs: 3                       # Số epoch huấn luyện SFT
+  batch_size: 16                  # Batch size mỗi bước (giảm về 4 nếu chạy T4)
+  grad_accum_steps: 2             # Gradient accumulation (effective batch = 32)
+  learning_rate: 2.0e-4           # Learning rate cho LoRA
+  warmup_ratio: 0.05              # Tỉ lệ warmup LR
+  weight_decay: 0.01              # Weight decay AdamW
+  grad_clip: 1.0                  # Gradient clipping
+  bf16: true                      # Dùng bfloat16 nếu GPU hỗ trợ
+  gradient_checkpointing: "auto"  # auto: tắt trên GPU >= 38GB, bật trên GPU nhỏ hơn
+  infer_batch_size: 64            # Batch size khi suy luận val/test
+  decoding: { do_sample: false, num_beams: 1, max_new_tokens: 220 } # Greedy decoding
 
 improved:
-  method: "grpo"                  # Hậu huấn luyện cải tiến sau SFT: grpo | dpo
-  num_generations: 4              # Số đáp án sinh ra cho mỗi câu trong 1 nhóm GRPO
-  beta: 0.04                      # Hệ số phạt KL giữ mô hình gần bản SFT gốc
-  reward_weights: { triple_f1: 0.7, format_valid: 0.2, exact_set: 0.1 } # Trọng số hàm thưởng (F1, đúng format, khớp toàn bộ)
-  epochs: 1                       # Số vòng hậu huấn luyện RL
-  batch_size: 2                   # Số mẫu mỗi bước (giảm để tránh hết VRAM)
-  grad_accum_steps: 8             # Cộng dồn gradient (batch hiệu dụng = 2 * 8 = 16)
-  learning_rate: 5.0e-5           # Tốc độ học nhỏ để tinh chỉnh nhẹ sau SFT
-  bf16: true                      # Dùng bf16 (hoặc fp16 trên T4)
-  decoding: { do_sample: false, num_beams: 4, max_new_tokens: 256 } # Sinh Beam Search 4 nhánh
+  method: "dpo"                   # Hậu huấn luyện bằng DPO theo phần thưởng
+  sft_adapter_dir: "outputs/checkpoints/llm_sft_base/best_adapter" # Đường dẫn SFT adapter gốc
+  num_pref_source: 2500           # Số mẫu train dùng để sinh cặp preference
+  num_generations: 4              # Số ứng viên sinh ra mỗi câu
+  sample_temperature: 0.7         # Nhiệt độ sampling
+  sample_top_p: 0.9               # Nucleus sampling top-p
+  min_reward_margin: 0.15         # Hiệu điểm thưởng tối thiểu để giữ cặp (chosen, rejected)
+  beta: 0.1                       # Hệ số KL penalty trong DPO loss
+  reward_weights: { triple_f1: 0.7, format_valid: 0.2, exact_set: 0.1 } # Trọng số hàm thưởng
+  epochs: 1                       # Số epoch DPO
+  batch_size: 8                   # Batch size DPO (giảm về 2 nếu chạy T4)
+  grad_accum_steps: 2             # Gradient accumulation (effective batch = 16)
+  learning_rate: 5.0e-5           # Learning rate cho DPO
+  warmup_ratio: 0.1               # Tỉ lệ warmup LR
+  grad_clip: 1.0                  # Gradient clipping
+  bf16: true                      # Dùng bfloat16 nếu GPU hỗ trợ
+  gradient_checkpointing: "auto"  # auto: tắt trên GPU >= 38GB, bật trên GPU nhỏ hơn
+  infer_batch_size: 64            # Batch size khi suy luận val/test
+  decoding: { do_sample: false, num_beams: 1, max_new_tokens: 220 } # Greedy decoding

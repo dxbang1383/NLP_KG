@@ -1,0 +1,2 @@
+run_name,num_examples,micro_precision,micro_recall,micro_f1,macro_f1,exact_set_acc,unparseable_count,unparseable_rate,tp,fp,fn
+llm_improved_test,1779,0.444297,0.475262,0.459258,0.451177,0.266442,25,0.014053,2680,3352,2959
