@@ -1,0 +1,4 @@
+triple_bucket,num_examples,micro_precision,micro_recall,micro_f1,macro_f1,exact_set_acc,unparseable_count,unparseable_rate,tp,fp,fn
+1,369,0.030426,0.04065,0.034803,0.038392,0.03523,0,0.0,15,478,354
+2,349,0.221445,0.272206,0.244216,0.268959,0.212034,0,0.0,190,668,508
+>=3,1061,0.338409,0.325678,0.331922,0.314512,0.092366,0,0.0,1489,2911,3083

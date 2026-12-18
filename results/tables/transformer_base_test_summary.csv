@@ -1,0 +1,2 @@
+run_name,num_examples,micro_precision,micro_recall,micro_f1,macro_f1,exact_set_acc,unparseable_count,unparseable_rate,tp,fp,fn
+transformer_base_test,1779,0.210868,0.236035,0.222743,0.193406,0.041034,3,0.001686,1331,4981,4308
