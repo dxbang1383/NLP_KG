@@ -1,15 +1,4 @@
-"""Bài 2 (Cải tiến — Mục 4.3): Hậu huấn luyện LLM bằng Reward-Guided DPO.
-
-Ý tưởng cải tiến so với SFT Baseline:
-1. SFT chỉ tối ưu Cross-Entropy từng token nên LLM vẫn có thể bỏ sót bộ ba hoặc sinh dư (hallucination).
-2. Ta dùng chính adapter SFT sinh nhiều ứng viên (`num_generations=4`) trên tập mẫu khó (`>=2` bộ ba),
-   rồi chấm từng ứng viên bằng hàm thưởng trực tiếp theo mục tiêu bài toán:
-       R(y, y*) = 0.7 * TripleF1(y, y*) + 0.2 * FormatValid(y) + 0.1 * ExactSet(y, y*)
-3. Ghép cặp sở thích `(chosen = đáp án đúng, rejected = ứng viên lỗi của SFT có biên thưởng >= min_margin)`
-   và tối ưu trực tiếp bằng hàm mất mát DPO (Rafailov et al., NeurIPS 2023).
-4. Tối ưu VRAM: nạp 2 adapter `"policy"` (trainable) và `"ref"` (đóng băng từ SFT) trên CÙNG 1 base model
-   nên gần như không tốn thêm VRAM GPU (chỉ thêm ~36 MB cho adapter tham chiếu).
-"""
+"""Hậu huấn luyện LLM bằng Reward-Guided DPO sử dụng hai adapter (policy và ref) trên cùng base model."""
 
 from __future__ import annotations
 
@@ -23,6 +12,9 @@ import yaml
 from src.data import load_jsonl, parse_serialized_triples, save_jsonl
 from src.evaluate import safe_div, to_triple_set
 from src.llm.train_sft import (
+    _enable_fast_cuda_math,
+    _enable_grad_checkpointing,
+    _should_enable_grad_checkpointing,
     build_completion_only_example,
     format_prompt,
     load_base_model_and_tokenizer,
@@ -44,13 +36,7 @@ def compute_triple_reward(
     reward_weights: Optional[Dict[str, float]] = None,
     serialization_fmt: str = "tagged",
 ) -> Tuple[float, Dict[str, float]]:
-    """Chấm điểm thưởng tổng hợp trong [0.0, 1.0] cho 1 câu trả lời ứng viên do LLM sinh ra.
-
-    Gồm 3 thành phần khớp trực tiếp thước đo chấm bài:
-    - `triple_f1`: Full-Triple F1 (loại trùng, bất biến thứ tự).
-    - `format_valid`: 1.0 nếu parse sạch 100% đúng định dạng, 0.0 nếu lỗi cú pháp.
-    - `exact_set`: 1.0 nếu khớp trọn vẹn tập bộ ba đáp án, 0.0 nếu thiếu hoặc thừa.
-    """
+    """Tính điểm thưởng tổng hợp trong [0.0, 1.0] từ triple_f1, format_valid và exact_set."""
     weights = reward_weights or {"triple_f1": 0.7, "format_valid": 0.2, "exact_set": 0.1}
     pred_list, parse_ok = parse_serialized_triples(raw_output, fmt=serialization_fmt)
     gold_set = to_triple_set(gold_triples)
@@ -94,7 +80,7 @@ def generate_preference_pairs(
     batch_size: int = 8,
     seed: int = 42,
 ) -> List[Dict[str, Any]]:
-    """Tự sinh ứng viên từ SFT và lọc các cặp `(prompt, chosen, rejected)` giàu tín hiệu sửa lỗi."""
+    """Sinh ứng viên từ SFT và lọc các cặp `(chosen, rejected)` đạt biên thưởng tối thiểu."""
     import torch
 
     if cache_path.exists():
@@ -204,7 +190,7 @@ def _compute_completion_logps(
     labels: Any,
     compute_dtype: Any,
 ) -> Any:
-    """Tính tổng log-xác suất `log P(y | x)` CHỈ trên các token trả lời (`labels != -100`)."""
+    """Tính tổng log-prob trên các token target (`labels != -100`)."""
     import torch
     import torch.nn.functional as F
 
@@ -269,7 +255,7 @@ def run_improved_training(
     max_samples: Optional[int] = None,
     skip_predict: bool = False,
 ) -> Dict[str, Any]:
-    """Hàm điều phối trọn gói Bài 2 Cải tiến — Reward-Guided DPO (`--task llm --variant improved`)."""
+    """Chạy huấn luyện cải tiến bằng Reward-Guided DPO từ SFT adapter."""
     import torch
     import torch.nn.functional as F
     from peft import PeftModel
@@ -282,6 +268,7 @@ def run_improved_training(
 
     seed = int(cfg.get("seed", 42))
     set_seed(seed)
+    _enable_fast_cuda_math()
 
     data_cfg = cfg["data"]
     model_cfg = cfg["model"]
@@ -349,7 +336,7 @@ def run_improved_training(
             reward_weights=imp_cfg.get("reward_weights"),
             serialization_fmt=serialization_fmt,
             max_new_tokens=int(imp_cfg.get("decoding", {}).get("max_new_tokens", 220)),
-            batch_size=max(2, int(imp_cfg.get("infer_batch_size", 16)) // 2),
+            batch_size=max(4, int(imp_cfg.get("infer_batch_size", 64)) // 4),
             seed=seed,
         )
         if not pairs:
@@ -357,12 +344,13 @@ def run_improved_training(
 
         # 3. Huấn luyện DPO trên adapter `"policy"` (đối chiếu với `"ref"` đóng băng)
         model.config.use_cache = False
-        if hasattr(model, "gradient_checkpointing_enable"):
-            model.gradient_checkpointing_enable()
+        use_grad_ckpt = _should_enable_grad_checkpointing(imp_cfg.get("gradient_checkpointing", "auto"), device)
+        if use_grad_ckpt:
+            _enable_grad_checkpointing(model)
 
         epochs = int(epochs_override if epochs_override is not None else imp_cfg.get("epochs", 1))
-        batch_size = int(imp_cfg.get("batch_size", 2))
-        grad_accum = int(imp_cfg.get("grad_accum_steps", 8))
+        batch_size = int(imp_cfg.get("batch_size", 8))
+        grad_accum = int(imp_cfg.get("grad_accum_steps", 2))
         lr = float(imp_cfg.get("learning_rate", 5e-5))
         beta = float(imp_cfg.get("beta", 0.1))
         grad_clip = float(imp_cfg.get("grad_clip", 1.0))
@@ -371,6 +359,7 @@ def run_improved_training(
             pairs,
             batch_size=batch_size,
             shuffle=True,
+            pin_memory=(device.type == "cuda"),
             collate_fn=lambda b: _collate_dpo_batch(b, tokenizer, max_seq_length),
         )
         trainable_params = [p for p in model.parameters() if p.requires_grad]

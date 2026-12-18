@@ -1,15 +1,4 @@
-"""Bài 2 (50%) — Supervised Fine-Tuning (SFT) cho Pretrained LLM dưới 3 tỷ tham số.
-
-Đảm bảo đầy đủ yêu cầu Mục 4.2 đề bài:
-- Chỉ sử dụng mô hình pretrained < 3B tham số (mặc định `Qwen/Qwen2.5-1.5B-Instruct`, 1.54B),
-  tự động kiểm tra ràng buộc `total_params < 3_000_000_000`.
-- Chuẩn hóa prompt template, tuần tự hóa nhãn bộ ba dùng chung (`<subj> S <rel> P <obj> O <sep> ...`).
-- Completion-only loss masking: gán `-100` cho toàn bộ token thuộc phần prompt và padding để hàm
-  Cross-Entropy Loss CHỈ tính trên phần bộ ba trả lời.
-- Hỗ trợ LoRA `bf16` (nhanh trên L4/A100), QLoRA 4-bit (tiết kiệm VRAM trên T4) và Full Fine-Tuning.
-- Lưu best adapter theo `val_loss`, xuất log đầy đủ (siêu tham số, LoRA r/alpha, chi phí GPU/VRAM,
-  thời gian chạy, biểu đồ Loss) và file dự đoán chuẩn `outputs/predictions/<run_name>_{val,test}.jsonl`.
-"""
+"""Supervised Fine-Tuning (SFT) cho Pretrained LLM (< 3B tham số) cho bài toán Text-to-Triples."""
 
 from __future__ import annotations
 
@@ -65,10 +54,7 @@ def build_completion_only_example(
     max_seq_length: int,
     completion_only_loss: bool = True,
 ) -> Dict[str, List[int]]:
-    """Ghép `[prompt_ids + target_ids + eos]` và tạo `labels` với mask `-100` cho phần prompt.
-
-    Hàm thuần Python (không phụ thuộc GPU) để dễ unit test chứng minh loss chỉ tính trên phần trả lời.
-    """
+    """Ghép `[prompt_ids + target_ids + eos]` và mask `-100` cho phần prompt."""
     p_ids = list(prompt_ids)
     t_ids = list(target_ids)
     if not t_ids or t_ids[-1] != eos_token_id:
@@ -92,6 +78,43 @@ def build_completion_only_example(
         "attention_mask": attention_mask,
         "labels": labels,
     }
+
+
+def _enable_fast_cuda_math() -> None:
+    """Bật TF32 trên GPU Ampere/Hopper (A100, L4) để tăng tốc phép nhân ma trận mà không giảm chất lượng."""
+    import torch
+
+    if torch.cuda.is_available():
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+
+
+def _should_enable_grad_checkpointing(cfg_val: Any, device: Any) -> bool:
+    """Quyết định bật hay tắt gradient checkpointing: auto sẽ tắt trên GPU >= 38 GB (A100) để tăng tốc."""
+    import torch
+
+    if isinstance(cfg_val, bool):
+        return cfg_val
+    if str(cfg_val).strip().lower() == "auto":
+        if device.type == "cuda":
+            vram_gb = torch.cuda.get_device_properties(device).total_memory / (1024 ** 3)
+            return vram_gb < 38.0
+        return False
+    return True
+
+
+def _enable_grad_checkpointing(model: Any) -> None:
+    """Bật gradient/activation checkpointing tương thích cả transformers cũ lẫn mới."""
+    if hasattr(model, "enable_input_require_grads"):
+        model.enable_input_require_grads()
+    if hasattr(model, "activation_checkpointing_enable"):
+        try:
+            model.activation_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            return
+        except TypeError:
+            pass
+    if hasattr(model, "gradient_checkpointing_enable"):
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 
 
 def _resolve_compute_dtype(prefer_bf16: bool):
@@ -137,11 +160,16 @@ def load_base_model_and_tokenizer(
     if "gemma-2" in pretrained_name.lower():
         model_kwargs["attn_implementation"] = "eager"
 
-    model = AutoModelForCausalLM.from_pretrained(pretrained_name, **model_kwargs)
+    try:
+        model = AutoModelForCausalLM.from_pretrained(pretrained_name, **model_kwargs)
+    except TypeError:
+        # Tương thích ngược với phiên bản transformers cũ chỉ nhận `torch_dtype`
+        model_kwargs["torch_dtype"] = model_kwargs.pop("dtype")
+        model = AutoModelForCausalLM.from_pretrained(pretrained_name, **model_kwargs)
     if not (load_in_4bit and torch.cuda.is_available()) and torch.cuda.is_available():
         model = model.to("cuda")
 
-    # Kiểm tra cứng ràng buộc đề bài: mô hình pretrained phải dưới 3 tỷ tham số
+    # Kiểm tra ràng buộc số tham số (< 3B)
     base_params = count_parameters(model)["total_params"]
     if not load_in_4bit and base_params >= 3_000_000_000:
         raise ValueError(
@@ -323,7 +351,7 @@ def run_sft_training(
     max_samples: Optional[int] = None,
     skip_predict: bool = False,
 ) -> Dict[str, Any]:
-    """Hàm điều phối trọn gói Bài 2 SFT Baseline (`--task llm --variant sft_base`)."""
+    """Chạy huấn luyện SFT cho Pretrained LLM."""
     import torch
     from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training
     from torch.utils.data import DataLoader
@@ -335,6 +363,7 @@ def run_sft_training(
 
     seed = int(cfg.get("seed", 42))
     set_seed(seed)
+    _enable_fast_cuda_math()
 
     data_cfg = cfg["data"]
     model_cfg = cfg["model"]
@@ -385,16 +414,18 @@ def run_sft_training(
         )
         model = get_peft_model(model, lora_cfg)
 
-    if hasattr(model, "gradient_checkpointing_enable"):
-        model.gradient_checkpointing_enable()
-
     param_info = count_parameters(model)
     hw_info = get_hardware_info()
     device = next(model.parameters()).device
+
+    use_grad_ckpt = _should_enable_grad_checkpointing(sft_cfg.get("gradient_checkpointing", "auto"), device)
+    if use_grad_ckpt:
+        _enable_grad_checkpointing(model)
+
     print(
         f"[llm-sft] {run_name} ({pretrained_name}) trên {device} ({compute_dtype}) | "
         f"total={param_info['total_params']:,} | trainable={param_info['trainable_params']:,} "
-        f"({param_info['trainable_percent']:.2f}%)"
+        f"({param_info['trainable_percent']:.2f}%) | grad_ckpt={'ON' if use_grad_ckpt else 'OFF'}"
     )
 
     # 3. Chuẩn bị tập train/val với completion-only loss masking (-100)
@@ -408,11 +439,12 @@ def run_sft_training(
     train_ds = CompletionOnlySFTDataset(train_recs, tokenizer, max_seq_length, completion_only)
     val_ds = CompletionOnlySFTDataset(val_recs, tokenizer, max_seq_length, completion_only)
 
-    batch_size = int(sft_cfg.get("batch_size", 4))
-    grad_accum = int(sft_cfg.get("grad_accum_steps", 8))
+    batch_size = int(sft_cfg.get("batch_size", 16))
+    grad_accum = int(sft_cfg.get("grad_accum_steps", 2))
     collate_fn = build_sft_collate_fn(int(tokenizer.pad_token_id))
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, collate_fn=collate_fn)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, collate_fn=collate_fn)
+    dl_kwargs = {"pin_memory": device.type == "cuda", "num_workers": 2 if device.type == "cuda" else 0}
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, collate_fn=collate_fn, **dl_kwargs)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, collate_fn=collate_fn, **dl_kwargs)
 
     # 4. Optimizer, Cosine Scheduler & AMP Scaler (chỉ dùng GradScaler nếu fp16)
     epochs = int(epochs_override if epochs_override is not None else sft_cfg.get("epochs", 3))
@@ -478,7 +510,8 @@ def run_sft_training(
                     scheduler.step()
                     optimizer.zero_grad(set_to_none=True)
 
-                if step_idx % (grad_accum * 25) == 0:
+                log_every = max(1, len(train_loader) // 10)
+                if step_idx % log_every == 0:
                     cur_avg = running_loss_sum / max(running_tokens, 1)
                     print(
                         f"  [Ep {epoch}/{epochs} | batch {step_idx}/{len(train_loader)}] "
