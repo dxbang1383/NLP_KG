@@ -34,39 +34,39 @@ GitHub Repository: \url{https://github.com/dxbang1383/NLP_KG}}
 % I. ABSTRACT
 % ==============================================================================
 \begin{abstract}
-Constructing structured Knowledge Graphs (KGs) from unstructured English text requires accurately identifying entities, literal values, and semantic relations as subject--predicate--object triples. In this work, we design, implement, and systematically evaluate an end-to-end Text-to-Triples extraction and multi-document KG merging system on the English \textsc{WebNLG+ 2020} benchmark (35,426 training, 1,667 validation, and 1,779 test instances across 19 domains, including 3 unseen test domains). Following a unified serialization protocol (\texttt{<subj> S <rel> P <obj> O <sep> ...}) and a strict Full-Triple evaluation suite, we investigate two parallel paradigms: (1) a \textbf{100\% from-scratch Transformer Encoder--Decoder} implemented solely with primitive tensor operations (no \texttt{nn.Transformer*} modules), comparing the original Vaswani et al.\ (2017) \emph{Base} architecture (6/6 layers, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$, 67.95M parameters) against an \emph{Improved} architecture integrating Pre-LN, RMSNorm, SwiGLU, Rotary Position Embedding (RoPE), embedding weight tying (52.82M parameters, $-22.3\%$), and label smoothing ($\epsilon{=}0.1$); and (2) \textbf{Supervised Fine-Tuning (SFT) of a sub-3B pretrained LLM} (\texttt{Qwen2.5-1.5B-Instruct} via QLoRA with completion-only loss masking) and post-SFT alignment. On the \textsc{WebNLG+ 2020} test set, \textsc{Transformer Base} achieves \textbf{22.27\%} Full-Triple Micro F1 (\textbf{39.10\%} on seen domains; \textbf{4.10\%} Exact-Set Accuracy), while \textsc{Transformer Improved} significantly boosts performance to \textbf{29.75\%} Micro F1 ($+7.48$ pp, $+33.6\%$ relative), \textbf{50.87\%} Micro F1 on seen domains ($+11.77$ pp, reaching \textbf{92.05\%} on \emph{Monument} and \textbf{88.66\%} on \emph{Company}), \textbf{10.40\%} Exact-Set Accuracy ($2.54\times$), and \textbf{0.00\%} unparseable rate. Multi-document deduplication merges 5,883 predicted triples into a compact KG of \textbf{1,931} unique edges ($67.2\%$ duplicate reduction) across \textbf{1,247} nodes and \textbf{28} connected components. Stratified error analysis further exposes the zero-shot generalization bottleneck of from-scratch models on unseen domains ($0.75\%$ F1) and unseen entities, motivating pretrained LLM transfer.
+Constructing structured Knowledge Graphs (KGs) from unstructured English text requires accurately extracting entities, literal values, and semantic relations as subject--predicate--object triples. We design, implement, and systematically evaluate an end-to-end Text-to-Triples extraction and multi-document KG merging system on the English \textsc{WebNLG+ 2020} benchmark (35,426 training, 1,667 validation, and 1,779 test instances across 19 domains, including 3 unseen test domains covering 45.7\% of test texts). Under a unified serialization protocol (\texttt{<subj> S <rel> P <obj> O <sep> ...}) and strict Full-Triple exact-match scoring, we compare four models across two tracks: (1) a \textbf{100\% from-scratch Transformer Encoder--Decoder} built strictly with elementary PyTorch operations (no \texttt{nn.Transformer*} modules), contrasting \textsc{Transformer Base} (67.95M parameters) against \textsc{Transformer Improved} integrating Pre-LN, RMSNorm, SwiGLU, RoPE, weight tying (52.82M parameters, $-22.3\%$), and label smoothing ($\epsilon{=}0.1$); and (2) a \textbf{sub-3B pretrained LLM} (\texttt{Qwen2.5-1.5B-Instruct}, 1.56B parameters) fine-tuned via LoRA \texttt{bf16} (18.46M trainable parameters, 1.18\%) with completion-only loss masking (\textsc{LLM SFT}), followed by \textbf{Reward-Guided Direct Preference Optimization (\textsc{LLM DPO})} over 424 self-generated error pairs scored by Triple-F1, format validity, and exact-set rewards. On the \textsc{WebNLG+ 2020} test set, \textsc{Transformer Improved} raises Micro F1 from \textbf{22.27\%} to \textbf{29.75\%} ($+7.48$ pp, \textbf{50.87\%} on seen domains, \textbf{0.00\%} unparseable), yet collapses to \textbf{0.75\%} on unseen domains. Transferring pretrained priors via \textsc{LLM SFT} lifts overall Micro F1 to \textbf{44.30\%} (\textbf{63.33\%} seen, \textbf{18.90\%} unseen), and \textsc{LLM DPO} improves every metric further to \textbf{45.93\%} Micro F1 ($+1.63$ pp), \textbf{45.12\%} Macro F1, \textbf{26.64\%} Exact-Set Accuracy, \textbf{64.86\%} seen F1, and \textbf{20.51\%} unseen F1 ($27.3\times$ over from-scratch). Multi-document merging deduplicates 6,035 DPO triples into a coherent KG of \textbf{2,509} unique edges ($58.4\%$ reduction) across \textbf{1,448} nodes and \textbf{19} connected components.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Knowledge Graph Construction, Text-to-Triples, Transformer, Rotary Position Embedding, SwiGLU, Fine-Tuning, WebNLG+ 2020.
+Knowledge Graph Construction, Text-to-Triples, Transformer, Rotary Position Embedding, SwiGLU, LoRA, Direct Preference Optimization, WebNLG+ 2020.
 \end{IEEEkeywords}
 
 % ==============================================================================
 % II. INTRODUCTION
 % ==============================================================================
 \section{Introduction}
-Structured Knowledge Graphs (KGs) represent factual knowledge as directed, labeled multi-graphs composed of relational triples $(s, p, o)$ denoting a \emph{subject} entity, a semantic \emph{predicate}, and an \emph{object} entity or literal value. KGs underpin downstream applications including semantic search, question answering, fact verification, and retrieval-augmented generation (RAG). However, most human knowledge resides in unstructured natural language documents, motivating automated \emph{Knowledge Graph Construction (KGC)} pipelines that extract canonical triples from raw text and merge facts across documents into a deduplicated graph.
+Structured Knowledge Graphs (KGs) represent factual knowledge as directed, labeled multi-graphs composed of relational triples $(s, p, o)$ denoting a \emph{subject} entity, a semantic \emph{predicate}, and an \emph{object} entity or literal value. KGs underpin downstream applications including semantic search, question answering, fact verification, and retrieval-augmented generation (RAG). Because most human knowledge resides in unstructured natural language documents, automated \emph{Knowledge Graph Construction (KGC)} systems that extract canonical triples from raw text and merge facts across documents are essential.
 
 Classical KGC pipelines decouple named entity recognition (NER), coreference resolution, and relation classification, which induces cascading errors and struggles with overlapping relations where multiple triples share common entities. Generative sequence-to-sequence (Seq2Seq) linearization reframes Text-to-Triples extraction as conditional language generation \cite{cabot2021rebel}: a neural model reads an English passage and autoregressively emits a linearized triple sequence, which is deterministically parsed and merged across documents.
 
-In this project, we build an end-to-end Text-to-Triples and KG construction system on \textsc{WebNLG+ 2020} \cite{castroferreira2020webnlg} across two complementary tracks:
+In this work, we build and benchmark a complete Text-to-Triples and KG construction pipeline on \textsc{WebNLG+ 2020} \cite{castroferreira2020webnlg} across two parallel tracks:
 \begin{enumerate}
-    \item \textbf{Track 1 — From-Scratch Transformer Encoder--Decoder}: Implemented completely from scratch using only elementary PyTorch layers (\texttt{nn.Embedding}, \texttt{nn.Linear}, \texttt{nn.LayerNorm}, \texttt{nn.Dropout}, and explicit tensor ops), strictly prohibiting \texttt{nn.Transformer*}. We benchmark the original \textsc{Transformer Base} \cite{vaswani2017attention} against an \textsc{Improved} architecture incorporating Pre-LN \cite{xiong2020preln}, RMSNorm \cite{zhang2019rmsnorm}, SwiGLU \cite{shazeer2020glu}, RoPE \cite{su2024roformer}, and weight tying \cite{press2017tying}, with a Byte-Level BPE tokenizer trained strictly on the training split.
-    \item \textbf{Track 2 — Sub-3B Pretrained LLM Fine-Tuning}: Supervised Fine-Tuning (SFT) of a sub-3B pretrained LLM (\texttt{Qwen2.5-1.5B-Instruct} \cite{qwen2024qwen25}) using 4-bit QLoRA \cite{hu2022lora,dettmers2023qlora} with completion-only loss masking, followed by post-SFT alignment/reinforcement optimization \cite{rafailov2023dpo,shao2024deepseekmath}.
-    \item \textbf{Unified Evaluation and Multi-Document KG Merging}: All models share identical preprocessed splits, serialization/parsing logic, Full-Triple Micro/Macro F1 and Exact-Set metrics, stratified evaluations by triple cardinality ($1, 2, \ge 3$) and seen vs.\ unseen domains, automated error taxonomy analysis, and graph deduplication.
+    \item \textbf{Track 1 — From-Scratch Transformer Encoder--Decoder}: Implemented 100\% from scratch using only elementary PyTorch layers (\texttt{nn.Embedding}, \texttt{nn.Linear}, \texttt{nn.LayerNorm}, \texttt{nn.Dropout}, and explicit tensor ops), strictly prohibiting \texttt{nn.Transformer*} and \texttt{nn.MultiheadAttention}. We benchmark the original \textsc{Transformer Base} \cite{vaswani2017attention} against \textsc{Transformer Improved} incorporating Pre-LN \cite{xiong2020preln}, RMSNorm \cite{zhang2019rmsnorm}, SwiGLU \cite{shazeer2020glu}, RoPE \cite{su2024roformer}, and weight tying \cite{press2017tying}, with a Byte-Level BPE tokenizer trained strictly on the training split.
+    \item \textbf{Track 2 — Sub-3B Pretrained LLM Fine-Tuning \& Alignment}: Supervised Fine-Tuning (SFT) of \texttt{Qwen2.5-1.5B-Instruct} \cite{qwen2024qwen25} ($1.56\text{B} < 3\text{B}$ parameters) via LoRA \texttt{bf16} \cite{hu2022lora} with completion-only loss masking, followed by \textbf{Reward-Guided Direct Preference Optimization (DPO)} \cite{rafailov2023dpo} trained on real SFT error candidates scored by task-aligned rewards.
+    \item \textbf{Unified Evaluation and Multi-Document KG Merging}: All four models share identical preprocessed splits, serialization/parsing logic, Full-Triple Micro/Macro F1 and Exact-Set metrics, stratified evaluations by triple cardinality ($1, 2, \ge 3$) and seen vs.\ unseen domains, automated error taxonomy analysis, and graph deduplication.
 \end{enumerate}
 
 % ==============================================================================
 % III. RELATED WORK
 % ==============================================================================
 \section{Related Work}
-\subsection{Evolution from Recurrent Models to Transformers}
-Prior to 2017, Seq2Seq modeling relied primarily on Recurrent Neural Networks (RNNs) and Long Short-Term Memory (LSTM) networks that process tokens sequentially from left to right. This sequential dependency restricts GPU parallelization and degrades long-range modeling through vanishing gradients. Vaswani et al.\ \cite{vaswani2017attention} introduced the \emph{Transformer}, replacing recurrence entirely with Multi-Head Self-Attention and Encoder--Decoder Cross-Attention, linking every pair of positions in $\mathcal{O}(1)$ path length at $\mathcal{O}(L^2)$ attention cost.
+\subsection{Evolution from Recurrent Models to Modern Transformers}
+Prior to 2017, Seq2Seq modeling relied primarily on Recurrent Neural Networks (RNNs) and Long Short-Term Memory (LSTM) networks that process tokens sequentially from left to right, restricting GPU parallelization and degrading long-range modeling. Vaswani et al.\ \cite{vaswani2017attention} introduced the \emph{Transformer}, replacing recurrence entirely with Multi-Head Self-Attention and Encoder--Decoder Cross-Attention, linking every pair of positions in $\mathcal{O}(1)$ path length at $\mathcal{O}(L^2)$ attention cost.
 
 Subsequent architectural advances improved optimization stability and parameter efficiency over the 2017 Post-LN Transformer: \emph{Pre-LN} moves normalization inside the residual branch to stabilize deep gradient flow \cite{xiong2020preln}; \emph{RMSNorm} removes mean-centering while preserving scale invariance \cite{zhang2019rmsnorm}; \emph{SwiGLU} introduces gated multiplicative interactions in feed-forward layers \cite{shazeer2020glu}; and \emph{Rotary Position Embedding (RoPE)} injects relative positional offsets directly into query--key dot products \cite{su2024roformer}.
 
-\subsection{Generative Information Extraction and Pretrained LLMs}
-REBEL \cite{cabot2021rebel} showed that sentinel-token linearization enables Seq2Seq models to jointly extract entities and overlapping relations in a single pass. The \textsc{WebNLG+ 2020} shared task \cite{castroferreira2020webnlg} established a rigorous bi-directional RDF--Text benchmark featuring three unseen test domains (\emph{Film}, \emph{MusicalWork}, \emph{Scientist}). Whereas from-scratch Transformers must induce both English syntax and domain schemas solely from training pairs, sub-3B pretrained LLMs \cite{qwen2024qwen25} leverage broad pretraining priors and can be efficiently specialized with LoRA/QLoRA \cite{hu2022lora,dettmers2023qlora} and F1-oriented preference/RL alignment \cite{rafailov2023dpo,shao2024deepseekmath}.
+\subsection{Generative Information Extraction, LoRA, and Preference Alignment}
+REBEL \cite{cabot2021rebel} demonstrated that sentinel-token linearization enables Seq2Seq models to jointly extract entities and overlapping relations in a single pass. The \textsc{WebNLG+ 2020} shared task \cite{castroferreira2020webnlg} established a challenging bi-directional RDF--Text benchmark containing three unseen test domains (\emph{Film}, \emph{MusicalWork}, \emph{Scientist}). Whereas from-scratch Transformers must induce both English syntax and domain schemas solely from training pairs, sub-3B pretrained LLMs \cite{qwen2024qwen25} leverage broad pretraining priors and can be efficiently specialized via Low-Rank Adaptation (LoRA/QLoRA) \cite{hu2022lora,dettmers2023qlora}. Beyond token-level SFT, preference and reinforcement alignment methods such as Direct Preference Optimization (DPO) \cite{rafailov2023dpo} and GRPO \cite{shao2024deepseekmath} directly align generation probability toward higher task-level rewards (triple F1 and structural validity) without training a separate critic network.
 
 % ==============================================================================
 % IV. METHODOLOGY
@@ -123,7 +123,7 @@ We implement the complete Transformer architecture from scratch in \texttt{src/t
 \end{figure}
 
 \subsubsection{Train-Only BPE Tokenization}
-A shared Byte-Level BPE tokenizer ($V{=}16,000$, min frequency $2$) \cite{sennrich2016bpe} is trained \emph{strictly} on \texttt{train.jsonl} (both source text and linearized target triples), reserving 8 special tokens (\texttt{<pad>}, \texttt{<bos>}, \texttt{<eos>}, \texttt{<unk>}, \texttt{<subj>}, \texttt{<rel>}, \texttt{<obj>}, \texttt{<sep>}). During decoding, control tokens are stripped while all 4 triple tags are preserved intact.
+A shared Byte-Level BPE tokenizer ($V{=}16,000$, min frequency $2$) \cite{sennrich2016bpe} is trained \emph{strictly} on \texttt{train.jsonl} (both source text and linearized target triples), reserving 8 special tokens (\texttt{<pad>}, \texttt{<bos>}, \texttt{<eos>}, \texttt{<unk>}, \texttt{<subj>}, \texttt{<rel>}, \texttt{<obj>}, \texttt{<sep>}).
 
 \subsubsection{Attention, Masking, and FP16 Numerical Stability}
 Scaled Dot-Product Attention computes:
@@ -131,33 +131,45 @@ Scaled Dot-Product Attention computes:
 \text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M\right) V,
 \label{eq:attn}
 \end{equation}
-where $d_k{=}64$ and $M$ masks \texttt{<pad>} tokens and future decoder positions ($j > i$) with $-10^9$. All $H{=}8$ heads execute in parallel via batched tensor projections. Inside mixed-precision (\texttt{torch.amp.autocast}) runs, we explicitly disable autocast around the score scaling, masking, and softmax in Eq.~\eqref{eq:attn} so they execute in \texttt{float32}, preventing FP16 overflow.
+where $d_k{=}64$ and $M$ masks \texttt{<pad>} tokens and future decoder positions ($j > i$) with $-10^9$. Inside mixed-precision (\texttt{torch.amp.autocast}) runs, score scaling, masking, and softmax execute in \texttt{float32} to prevent FP16 overflow.
 
-\subsubsection{Baseline Configuration (\textsc{Transformer Base})}
-Matches Vaswani et al.\ \cite{vaswani2017attention}: 6/6 layers, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$, dropout $0.1$, fixed sinusoidal PE, Post-LN with LayerNorm, ReLU FFN, untied embeddings (67,954,176 parameters), Teacher Forcing, standard Cross-Entropy Loss ($\epsilon{=}0.0$), and normalized Noam warmup (4,000 steps, peak $\text{lr}{=}5\times 10^{-4}$).
-
-\subsubsection{Architectural Upgrades (\textsc{Transformer Improved})}
-Within the same 6/6, $d_{\text{model}}{=}512$ backbone, we integrate six upgrades:
+\subsubsection{Baseline (\textsc{Transformer Base}) vs.\ Upgraded (\textsc{Transformer Improved})}
+\textsc{Transformer Base} reproduces Vaswani et al.\ \cite{vaswani2017attention}: 6/6 layers, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$, dropout $0.1$, sinusoidal PE, Post-LN LayerNorm, ReLU FFN, untied embeddings (67.95M parameters), standard CE ($\epsilon{=}0.0$), and normalized Noam warmup (4,000 steps, peak $\text{lr}{=}5\times 10^{-4}$). \textsc{Transformer Improved} retains the same 6/6, $d_{\text{model}}{=}512$ backbone while integrating six upgrades:
 \begin{itemize}
-    \item \textbf{Pre-LN} \cite{xiong2020preln}: Normalizes sublayer inputs prior to Attention/FFN with final Encoder/Decoder norms for smooth deep gradient flow.
-    \item \textbf{RMSNorm} \cite{zhang2019rmsnorm}: $\text{RMSNorm}(x) = x / \sqrt{\frac{1}{d}\sum x_i^2 + \varepsilon} \odot \gamma$ computed in \texttt{float32}.
-    \item \textbf{SwiGLU FFN} \cite{shazeer2020glu}: $(\text{SiLU}(xW_{\text{gate}}) \odot xW_{\text{up}})W_{\text{down}}$ with hidden width $1408 \approx \frac{2}{3}d_{\text{ff}}$ to preserve FFN parameter parity.
-    \item \textbf{RoPE} \cite{su2024roformer}: Rotates $(Q, K)$ coordinate pairs by position angle $m\theta_i$ in Self-Attention, encoding relative offset $(m-n)$ directly in attention scores.
-    \item \textbf{Weight Tying \& Regularization} \cite{press2017tying}: Ties source/target embeddings and output projection weights—cutting total parameters by \textbf{22.3\%} from 67.95M to \textbf{52,818,432}—paired with dropout $0.15$, label smoothing $\epsilon{=}0.1$, and Warmup--Cosine decay (2,000 warmup steps, peak $\text{lr}{=}3\times 10^{-4}$).
+    \item \textbf{Pre-LN} \cite{xiong2020preln} + \textbf{RMSNorm} \cite{zhang2019rmsnorm} in \texttt{float32} for stable gradient flow;
+    \item \textbf{SwiGLU FFN} \cite{shazeer2020glu} with hidden width $1408 \approx \frac{2}{3}d_{\text{ff}}$;
+    \item \textbf{RoPE} \cite{su2024roformer} rotating $(Q, K)$ coordinate pairs in Self-Attention;
+    \item \textbf{Weight Tying} \cite{press2017tying} across source/target embeddings and LM head—reducing parameters by \textbf{22.3\%} to \textbf{52.82M}—paired with dropout $0.15$, label smoothing $\epsilon{=}0.1$, and Warmup--Cosine decay (2,000 warmup steps, peak $\text{lr}{=}3\times 10^{-4}$).
 \end{itemize}
+At inference, both models use length-normalized Beam Search \cite{wu2016gnmt} with $(k{=}4, \alpha{=}0.6)$ for Base and $(k{=}5, \alpha{=}0.8)$ for Improved.
 
-\subsubsection{Autoregressive Length-Normalized Beam Search}
-During inference, Encoder memory is computed once per passage, and Decoder emits tokens autoregressively using Beam Search with Wu et al.\ \cite{wu2016gnmt} length penalty:
+\subsection{Track 2: Sub-3B Pretrained LLM SFT and Reward-Guided DPO}
+To contrast from-scratch modeling against pretrained transfer under the strict $<3\text{B}$-parameter constraint, Track 2 adapts \texttt{Qwen/Qwen2.5-1.5B-Instruct} \cite{qwen2024qwen25} ($1.56\text{B}$ total parameters, Apache 2.0) in \texttt{src/llm/}.
+
+\subsubsection{Supervised Fine-Tuning (\textsc{LLM SFT})}
+Each input text is formatted with Qwen's instruction chat template (system directive specifying the exact \texttt{<subj>}/\texttt{<rel>}/\texttt{<obj>}/\texttt{<sep>} format, followed by \texttt{Text: \{x\}\textbackslash nTriples:}). We attach LoRA adapters \cite{hu2022lora} ($r{=}16$, $\alpha{=}32$, dropout $0.05$) to all 7 attention and MLP projections (\texttt{q, k, v, o, gate, up, down}), yielding \textbf{18,464,768 trainable parameters (1.18\%)} trained in native \texttt{bfloat16}. Crucially, we apply \textbf{completion-only loss masking}: all prompt and padding tokens are assigned label $-100$ so Cross-Entropy is computed exclusively on the target triple sequence $Y$:
 \begin{equation}
-\text{score}(Y) = \frac{\sum_{t=1}^{|Y|} \log P(y_t \mid Y_{<t}, X)}{\left(\frac{5 + |Y|}{6}\right)^{\alpha}},
+\mathcal{L}_{\text{SFT}}(\theta) = -\frac{1}{|Y|} \sum_{t=1}^{|Y|} \log \pi_\theta(y_t \mid \text{prompt}(X), Y_{<t}).
 \end{equation}
-with $(k{=}4, \alpha{=}0.6)$ for Base and $(k{=}5, \alpha{=}0.8)$ for Improved.
 
-\subsection{Track 2: Sub-3B Pretrained LLM Fine-Tuning (Overview)}
-For the parallel pretrained track (Team Members 2 \& 3 in \texttt{src/llm/}), \texttt{Qwen2.5-1.5B-Instruct} ($1.54\text{B} < 3\text{B}$ parameters) \cite{qwen2024qwen25} is fine-tuned via 4-bit QLoRA ($r{=}16, \alpha{=}32$) with completion-only loss masking (prompt labels set to $-100$), followed by post-SFT alignment via GRPO/DPO \cite{rafailov2023dpo,shao2024deepseekmath} optimizing Full-Triple F1 and format validity rewards.
+\subsubsection{Reward-Guided Direct Preference Optimization (\textsc{LLM DPO})}
+Token-level SFT does not directly penalize set-level hallucinations or malformed syntax. In \texttt{src/llm/train\_improved.py}, we perform post-SFT alignment via \textbf{Reward-Guided DPO} \cite{rafailov2023dpo}:
+\begin{enumerate}
+    \item \textbf{Self-Generated Error Sampling}: From 2,500 training passages (80\% multi-triple $\ge 2$, 20\% single-triple), the SFT model samples $G{=}4$ candidates ($T{=}0.7$, $p{=}0.9$).
+    \item \textbf{Task-Aligned Verifiable Reward}: Each candidate $y$ is scored against gold triples $y^*$ in $[0, 1]$:
+    \begin{equation}
+    R(y, y^*) = 0.7\,\text{F1}(y, y^*) + 0.2\,\mathbb{I}_{\text{parse\_ok}}(y) + 0.1\,\mathbb{I}_{\text{exact}}(y, y^*).
+    \end{equation}
+    Whenever the worst candidate $y_l$ exhibits a reward gap $1.0 - R(y_l, y^*) \ge 0.15$ relative to the gold answer $y_w$, we form a preference pair $(X, y_w, y_l)$, yielding \textbf{424 high-signal error pairs}.
+    \item \textbf{Dual-Adapter Memory-Efficient DPO}: Loading a trainable \texttt{policy} adapter $\pi_\theta$ alongside a frozen \texttt{ref} copy $\pi_{\text{ref}}$ of the SFT adapter on a \emph{single} shared base model (requiring only 5.11 GB peak VRAM), we optimize the DPO objective ($\beta{=}0.1$, $\text{lr}{=}5\times 10^{-5}$, 1 epoch):
+    \begin{equation}
+    \mathcal{L}_{\text{DPO}}(\theta) = -\mathbb{E}\!\left[\log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w|X)}{\pi_{\text{ref}}(y_w|X)} - \beta \log \frac{\pi_\theta(y_l|X)}{\pi_{\text{ref}}(y_l|X)}\right)\right].
+    \end{equation}
+\end{enumerate}
+Both \textsc{LLM SFT} and \textsc{LLM DPO} use identical greedy decoding (\texttt{num\_beams=1}, \texttt{max\_new\_tokens=220}) at evaluation to isolate the pure effect of DPO alignment.
 
 \subsection{Multi-Document Knowledge Graph Merging}
-Predicted test triples are merged in \texttt{src/kg.py}, which normalizes whitespace, deduplicates identical $(s, p, o)$ edges while tracking occurrence count and document frequency, computes connected-component topology, and exports JSON/GraphML plus hub-centered subgraph plots.
+Predicted test triples are merged in \texttt{src/kg.py}, which normalizes whitespace, deduplicates identical $(s, p, o)$ edges while tracking document frequency, computes connected-component topology, and exports JSON/GraphML plus hub-centered subgraph plots.
 
 % ==============================================================================
 % V. EXPERIMENTS & RESULTS
@@ -183,110 +195,147 @@ Test  & 1,779  & 5,639   & 369 / 349 / 1,061      & 19 & 220 & 22.0 / 80 \\
 \end{tabular}
 \end{table}
 
-Both Track 1 models were trained with \texttt{seed=42}, $\text{max\_len}=256$, \texttt{batch\_size=32}, 30 epochs, and FP16 AMP on a single \textbf{NVIDIA L4 GPU (22.03 GB VRAM)} in Google Colab. All 12 unit tests (including causal mask non-leakage and zero padding attention) passed prior to training. Best checkpoints were selected strictly by validation loss (Epoch 15 for Base, Epoch 21 for Improved).
+All experiments use \texttt{seed=42} and passed all 14 unit tests (covering causal masking, padding masks, completion-only $-100$ masking, and reward scoring). Track 1 models were trained for 30 epochs ($\text{batch\_size}=32$, FP16 AMP) on an \textbf{NVIDIA L4 (22.03 GB)}; Track 2 models were trained in \texttt{bfloat16} on an \textbf{NVIDIA A100-SXM4-80GB} (SFT: 3 epochs, effective batch 32, $\text{lr}{=}2\times 10^{-4}$; DPO: 1 epoch over 424 pairs, effective batch 16, $\text{lr}{=}5\times 10^{-5}$).
 
 \subsection{Main Quantitative Results}
-Table~\ref{tab:main_results} reports overall test-set metrics, parameter counts, training times, and peak GPU VRAM. Fig.~\ref{fig:loss} plots the 30-epoch training and validation loss curves. Note that because \textsc{Transformer Improved} employs label smoothing ($\epsilon{=}0.1, V{=}16,000$), its Cross-Entropy loss has a theoretical minimum floor of $H_{\min} \approx -(0.9\ln 0.9 + 0.1\ln(0.1/16000)) \approx 1.293$; its best validation loss of $1.3778$ lies within $0.085$ of this floor and exhibits visibly smoother late-epoch stability than Base (which spikes to $0.1263$ at Epoch 28).
+Table~\ref{tab:main_results} summarizes overall test-set metrics, parameter budgets, runtimes, and peak VRAM across all four models. Figs.~\ref{fig:loss} and~\ref{fig:llm_loss} plot training dynamics for Track 1 and Track 2 respectively.
 
 \begin{table*}[t]
 \centering
-\caption{Overall test-set performance on \textsc{WebNLG+ 2020} ($n=1,779$, Full-Triple exact match, deduplicated, order-invariant).}
+\caption{Overall test-set performance on \textsc{WebNLG+ 2020} ($n=1,779$, strict Full-Triple exact match, deduplicated, order-invariant).}
 \label{tab:main_results}
 \begin{tabular}{@{}lccccccccc@{}}
 \toprule
-\textbf{Model} & \textbf{Params} & \textbf{Micro P} & \textbf{Micro R} & \textbf{Micro F1} & \textbf{Macro F1} & \textbf{Exact-Set} & \textbf{Unparse.} & \textbf{Train (m)} & \textbf{VRAM (GB)} \\
+\textbf{Model} & \textbf{Params (Trainable)} & \textbf{Micro P} & \textbf{Micro R} & \textbf{Micro F1} & \textbf{Macro F1} & \textbf{Exact-Set} & \textbf{Unparse.} & \textbf{Train (m)} & \textbf{VRAM (GB)} \\
 \midrule
-Transformer Base (Scratch)     & 67.95M & 21.09\% & 23.60\% & 22.27\% & 19.34\% & 4.10\%  & 0.17\% & 61.66 & 3.76 \\
-Transformer Improved (Scratch) & \textbf{52.82M} & \textbf{29.46\%} & \textbf{30.04\%} & \textbf{29.75\%} & \textbf{24.83\%} & \textbf{10.40\%} & \textbf{0.00\%} & 70.27 & 4.18 \\
+Transformer Base (Scratch)     & 67.95M (100\%) & 21.09\% & 23.60\% & 22.27\% & 19.34\% & 4.10\%  & 0.17\% & 61.66  & 3.76 \\
+Transformer Improved (Scratch) & 52.82M (100\%) & 29.46\% & 30.04\% & 29.75\% & 24.83\% & 10.40\% & \textbf{0.00\%} & 70.27  & 4.18 \\
 \midrule
-Qwen2.5-1.5B SFT (QLoRA)*      & 1.54B (LoRA) & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} \\
-Qwen2.5-1.5B + RL Improved*    & 1.54B (LoRA) & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} \\
+Qwen2.5-1.5B SFT (LoRA bf16)   & 1.56B (18.46M) & 42.22\% & 46.60\% & 44.30\% & 43.47\% & 25.18\% & 1.41\% & 204.23 & 6.35 \\
+Qwen2.5-1.5B + DPO (Improved)  & 1.56B (18.46M) & \textbf{44.43\%} & \textbf{47.53\%} & \textbf{45.93\%} & \textbf{45.12\%} & \textbf{26.64\%} & 1.41\% & 62.71* & 5.11 \\
 \bottomrule
-\multicolumn{10}{@{}l}{\footnotesize *Track 2 rows are reserved for integration of Team Members 2 \& 3's finalized LLM runs evaluated via \texttt{scripts/run\_eval.py}.}
+\multicolumn{10}{@{}l}{\footnotesize *DPO runtime includes 4-candidate preference-pair sampling on 2,500 prompts + 1-epoch DPO alignment (starting from the best SFT adapter).}
 \end{tabular}
 \end{table*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.94\textwidth]{figures/fig1_loss_curves.png}
-\caption{Training and validation Cross-Entropy Loss over 30 epochs on \textsc{WebNLG+ 2020}: (a) \textsc{Transformer Base} (standard CE, best Epoch 15: 0.1142); (b) \textsc{Transformer Improved} (label-smoothed CE $\epsilon{=}0.1$, floor $\approx 1.293$, best Epoch 21: 1.3778).}
+\includegraphics[width=0.92\textwidth]{figures/fig1_loss_curves.png}
+\caption{Track 1 training and validation Cross-Entropy Loss over 30 epochs: (a) \textsc{Transformer Base} (standard CE, best Epoch 15: 0.1142); (b) \textsc{Transformer Improved} (label-smoothed CE $\epsilon{=}0.1$, theoretical floor $\approx 1.293$, best Epoch 21: 1.3778).}
 \label{fig:loss}
 \end{figure*}
 
-Despite using \textbf{22.3\% fewer parameters} ($52.82\text{M}$ vs.\ $67.95\text{M}$), \textsc{Transformer Improved} outperforms \textsc{Transformer Base} across every single metric: \textbf{+7.48 pp Micro F1} ($22.27\% \to 29.75\%$, $+33.6\%$ relative), \textbf{+5.49 pp Macro F1} ($19.34\% \to 24.83\%$), \textbf{2.54$\times$ Exact-Set Accuracy} ($4.10\% \to 10.40\%$), and \textbf{0.00\% unparseable rate} (eliminating all 3 malformed outputs).
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig6_llm_training.png}
+\caption{Track 2 training dynamics on \texttt{Qwen2.5-1.5B-Instruct}: (a) 3-epoch completion-only SFT loss converging to best validation loss $0.0227$ at Epoch 3; (b) Reward-Guided DPO loss decreasing smoothly ($0.6902 \to 0.6501$) while preference accuracy rises from $56.3\%$ to $66.7\%$ across 27 optimizer steps.}
+\label{fig:llm_loss}
+\end{figure*}
+
+Three clear progressions emerge from Table~\ref{tab:main_results}:
+\begin{itemize}
+    \item \textbf{Within Track 1}: With \textbf{22.3\% fewer parameters} ($52.82\text{M}$ vs.\ $67.95\text{M}$), \textsc{Transformer Improved} delivers \textbf{+7.48 pp Micro F1} ($22.27\% \to 29.75\%$), \textbf{2.54$\times$ Exact-Set Accuracy} ($4.10\% \to 10.40\%$), and \textbf{0.00\%} unparseable rate.
+    \item \textbf{Track 1 $\to$ Track 2}: Fine-tuning \texttt{Qwen2.5-1.5B-Instruct} via LoRA SFT jumps by \textbf{+14.55 pp Micro F1} ($29.75\% \to 44.30\%$), \textbf{+18.64 pp Macro F1}, and \textbf{2.42$\times$ Exact-Set Accuracy} ($10.40\% \to 25.18\%$).
+    \item \textbf{Within Track 2 (SFT $\to$ DPO)}: Reward-Guided DPO improves \emph{every} extraction metric: \textbf{+2.21 pp Micro Precision} ($42.22\% \to 44.43\%$), \textbf{+0.93 pp Recall}, \textbf{+1.63 pp Micro F1} ($44.30\% \to 45.93\%$), \textbf{+1.65 pp Macro F1}, and \textbf{+1.46 pp Exact-Set Accuracy} ($25.18\% \to 26.64\%$), reducing false positives by 245 ($3,597 \to 3,352$) while adding 52 true positives ($2,628 \to 2,680$).
+\end{itemize}
 
 \subsection{Stratified Analysis: Triple Cardinality and Domain Shift}
-Table~\ref{tab:stratified} and Figs.~\ref{fig:triples}--\ref{fig:domains} disaggregate performance by triple cardinality and domain visibility.
+Table~\ref{tab:stratified} and Figs.~\ref{fig:triples}--\ref{fig:domains} compare all four models across triple-count buckets and seen vs.\ unseen domains.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering
-\caption{Stratified Full-Triple Micro F1 (\%) and Exact-Set Accuracy (\%) by triple count and domain visibility on \textsc{WebNLG+ 2020} test.}
+\caption{Stratified Full-Triple Micro F1 (\%) and Exact-Set Accuracy (\%) across all four models on \textsc{WebNLG+ 2020} test ($n=1,779$).}
 \label{tab:stratified}
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}lrcccc@{}}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrcccccccc@{}}
 \toprule
-\multirow{2}{*}{\textbf{Subgroup}} & \multirow{2}{*}{\textbf{$n$}} & \multicolumn{2}{c}{\textbf{Trans. Base}} & \multicolumn{2}{c}{\textbf{Trans. Improved}} \\
-\cmidrule(lr){3-4}\cmidrule(lr){5-6}
- & & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} \\
+\multirow{2}{*}{\textbf{Subgroup}} & \multirow{2}{*}{\textbf{$n$}} & \multicolumn{2}{c}{\textbf{Trans. Base}} & \multicolumn{2}{c}{\textbf{Trans. Improved}} & \multicolumn{2}{c}{\textbf{LLM SFT}} & \multicolumn{2}{c}{\textbf{LLM DPO}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+ & & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} \\
 \midrule
-1 Triple       & 369   & 1.79  & 2.17  & \textbf{3.48}  & \textbf{3.52}  \\
-2 Triples      & 349   & 17.71 & 10.32 & \textbf{24.42} & \textbf{21.20} \\
-$\ge$3 Triples & 1,061 & 25.02 & 2.73  & \textbf{33.19} & \textbf{9.24}  \\
+1 Triple       & 369   & 1.79  & 2.17  & 3.48  & 3.52  & 31.50 & 33.88 & \textbf{34.34} & \textbf{36.59} \\
+2 Triples      & 349   & 17.71 & 10.32 & 24.42 & 21.20 & 45.00 & 34.38 & \textbf{46.81} & \textbf{35.82} \\
+$\ge$3 Triples & 1,061 & 25.02 & 2.73  & 33.19 & 9.24  & 45.26 & 19.13 & \textbf{46.76} & \textbf{20.17} \\
 \midrule
-Seen Domains (16)  & 966 & 39.10 & 7.56 & \textbf{50.87} & \textbf{18.94} \\
-Unseen Domains (3) & 813 & 0.35  & 0.00 & \textbf{0.75}  & \textbf{0.25}  \\
+Seen Domains (16)  & 966 & 39.10 & 7.56 & 50.87 & 18.94 & 63.33 & 37.47 & \textbf{64.86} & \textbf{39.23} \\
+Unseen Domains (3) & 813 & 0.35  & 0.00 & 0.75  & 0.25  & 18.90 & 10.58 & \textbf{20.51} & \textbf{11.69} \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.90\textwidth]{figures/fig2_triple_count_f1.png}
-\caption{Full-Triple Micro F1 and Exact-Set Accuracy across triple-count buckets ($1, 2, \ge 3$) on the \textsc{WebNLG+ 2020} test set.}
+\includegraphics[width=0.92\textwidth]{figures/fig2_triple_count_f1.png}
+\caption{Full-Triple Micro F1 and Exact-Set Accuracy across triple-count buckets ($1, 2, \ge 3$) for all four models on \textsc{WebNLG+ 2020} test.}
 \label{fig:triples}
 \end{figure*}
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.96\textwidth]{figures/fig3_seen_unseen_domains.png}
-\caption{(a) Seen vs.\ Unseen domain generalization gap; (b) per-domain Full-Triple Micro F1 across all 19 test domains (* denotes unseen domains: \emph{Film}, \emph{MusicalWork}, \emph{Scientist}).}
+\caption{(a) Seen vs.\ Unseen domain generalization across all four models; (b) per-domain Full-Triple Micro F1 across all 19 test domains (* denotes unseen domains: \emph{Film}, \emph{MusicalWork}, \emph{Scientist}).}
 \label{fig:domains}
 \end{figure*}
 
-On the 16 \textbf{seen domains} ($n{=}966$), \textsc{Transformer Improved} reaches \textbf{50.87\% Micro F1} ($+11.77$ pp over Base's $39.10\%$) and \textbf{18.94\% Exact-Set Accuracy} ($2.51\times$ Base), exceeding 80\% Micro F1 on five seen domains: \emph{Monument} (\textbf{92.05\%}), \emph{Company} (\textbf{88.66\%}), \emph{Politician} (\textbf{80.79\%}), \emph{Building} (\textbf{80.31\%}), and \emph{Food} (\textbf{80.20\%}).
+On the 16 \textbf{seen domains} ($n{=}966$), \textsc{LLM DPO} reaches \textbf{64.86\% Micro F1} and \textbf{39.23\% Exact-Set Accuracy}, surpassing 90\% Micro F1 on four domains: \emph{ComicsCharacter} (\textbf{92.96\%}), \emph{Monument} (\textbf{92.53\%}), \emph{Politician} (\textbf{90.82\%}), and \emph{Company} (\textbf{90.63\%}), while yielding large DPO gains over SFT on \emph{MeanOfTransportation} ($+10.06$ pp to 62.21\%), \emph{Airport} ($+8.46$ pp to 63.98\%), and \emph{WrittenWork} ($+6.73$ pp to 37.14\%). Most strikingly, on the 3 \textbf{unseen domains} ($n{=}813$), \textsc{LLM DPO} reaches \textbf{20.51\% Micro F1} (\emph{Scientist}: 34.94\%, \emph{Film}: 26.37\%, \emph{MusicalWork}: 3.97\%)—a \textbf{27.3$\times$ gain} over \textsc{Transformer Improved} ($0.75\%$).
 
 \subsection{Multi-Document Knowledge Graph Construction}
-Merging predicted triples across all 1,779 test passages via \texttt{src/kg.py} demonstrates substantial cross-document redundancy removal. For \textsc{Transformer Base}, 6,411 raw predicted triples deduplicate into 2,145 unique edges ($66.5\%$ reduction) across 1,644 nodes and 57 connected components. For \textsc{Transformer Improved}, 5,883 raw triples merge into a cleaner, less fragmented KG of \textbf{1,931} unique edges ($67.2\%$ reduction, 3,952 duplicates removed) across \textbf{1,247} nodes and \textbf{28} connected components (largest component: 1,171 nodes; top hub: \texttt{United\_States}, degree 79). Fig.~\ref{fig:kg} visualizes the hub-centered KG subgraph.
+Merging predicted triples across all 1,779 test passages via \texttt{src/kg.py} removes 58--67\% cross-document redundancy across all models:
+\begin{itemize}
+    \item \textsc{Transformer Base}: 6,411 raw $\to$ 2,145 unique edges ($66.5\%$ reduction), 1,644 nodes, 57 components.
+    \item \textsc{Transformer Improved}: 5,883 raw $\to$ 1,931 unique edges ($67.2\%$ reduction), 1,247 nodes, 28 components (Fig.~\ref{fig:kg}a).
+    \item \textsc{LLM SFT}: 6,227 raw $\to$ 2,611 unique edges ($58.1\%$ reduction), 1,592 nodes, 27 components.
+    \item \textsc{LLM DPO}: 6,035 raw $\to$ \textbf{2,509} unique edges ($58.4\%$ reduction, 3,526 duplicates merged), \textbf{1,448} nodes, and only \textbf{19} connected components (largest component: 1,339 nodes; top hubs: \texttt{Mermaid\_(song)} deg.\ 67, \texttt{United\_States} deg.\ 60; Fig.~\ref{fig:kg}b).
+\end{itemize}
+Compared to \textsc{LLM SFT}, \textsc{LLM DPO} prunes 102 noisy/hallucinated unique edges and reduces graph fragmentation from 27 down to 19 connected components while preserving broader unseen-domain entity coverage than Track 1.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig5_kg_subgraph.png}
-\caption{Hub-centered subgraph of the merged Knowledge Graph constructed from \textsc{Transformer Improved} test predictions (\texttt{United\_States} center hub).}
+\begin{minipage}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig5_kg_subgraph.png}
+\centerline{\footnotesize (a) \textsc{Transformer Improved} KG (\texttt{United\_States} hub)}
+\end{minipage}
+\hfill
+\begin{minipage}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig7_llm_kg_subgraph.png}
+\centerline{\footnotesize (b) \textsc{LLM DPO} KG (\texttt{Mermaid\_(song)} hub)}
+\end{minipage}
+\caption{Hub-centered subgraphs of the deduplicated Knowledge Graphs constructed from all 1,779 \textsc{WebNLG+ 2020} test predictions.}
 \label{fig:kg}
-\end{figure}
+\end{figure*}
 
 \subsection{Qualitative Examples}
-Table~\ref{tab:qual} contrasts exact multi-triple extraction on seen domains against entity-memorization hallucination on unseen entities and domains.
+Table~\ref{tab:qual} contrasts predictions of \textsc{Transformer Improved} and \textsc{LLM DPO} on identical test passages across seen, unseen-entity, and unseen-domain regimes.
 
 \begin{table*}[t]
 \centering
-\caption{Representative qualitative examples from \textsc{WebNLG+ 2020} test set (\textsc{Transformer Improved}).}
+\caption{Representative qualitative comparisons on \textsc{WebNLG+ 2020} test (\textsc{Transformer Improved} vs.\ \textsc{LLM DPO}).}
 \label{tab:qual}
-\begin{tabular}{@{}p{0.27\textwidth}p{0.31\textwidth}p{0.34\textwidth}@{}}
+\begin{tabular}{@{}p{0.25\textwidth}p{0.27\textwidth}p{0.21\textwidth}p{0.21\textwidth}@{}}
 \toprule
-\textbf{Input English Text (Domain)} & \textbf{Gold Triples} & \textbf{Model Prediction \& Error Analysis} \\
+\textbf{Input English Text (Domain)} & \textbf{Gold Triples} & \textbf{Transformer Improved} & \textbf{LLM DPO (Qwen2.5-1.5B)} \\
 \midrule
 \emph{``185 centimetre tall Aleksandr Prudnikov played for the Otkrytiye Arena based FC Spartak, Moscow.''} (\textbf{Athlete}, Seen) &
-\texttt{(Aleksandr\_Prudnikov, club, FC\_Spartak\_Moscow)}; \texttt{(Aleksandr\_Prudnikov, height, 185.0 (centimetres))}; \texttt{(FC\_Spartak\_Moscow, ground, Otkrytiye\_Arena)} &
-\textbf{Exact-Set Match (100\%):} Predicted all 3 overlapping triples accurately including numeric unit formatting and entity bridging on \texttt{FC\_Spartak\_Moscow}. \\
+\texttt{(Aleksandr\_Prudnikov, club, FC\_Spartak\_Moscow)}; \texttt{(..., height, 185.0 (centimetres))}; \texttt{(FC\_Spartak\_Moscow, ground, Otkrytiye\_Arena)} &
+\textbf{Exact-Set Match (100\%):} All 3 overlapping triples extracted cleanly. &
+\textbf{Exact-Set Match (100\%):} All 3 overlapping triples extracted cleanly. \\
 \midrule
-\emph{``Ciudad Ayala is a city with population density and population of 1604 and 1777539 respectively, where the leader is called the City Manager\dots''} (\textbf{City}, Seen domain / Unseen entity) &
-\texttt{(Ciudad\_Ayala, governmentType, Council-manager\_government)}; \texttt{(Ciudad\_Ayala, leaderTitle, "City Manager")}; \texttt{(Ciudad\_Ayala, populationDensity, 1604.0)}; \dots\ (5 triples) &
-\textbf{Entity Memorization Hallucination:} Correctly recognizes \emph{City} predicates (\texttt{leaderTitle}, \texttt{populationDensity}), but substitutes a memorized training entity (\texttt{Atlantic\_City,\_New\_Jersey}) and training values instead of copying the unseen entity \texttt{Ciudad\_Ayala}. \\
+\emph{``Ciudad Ayala is a city with population density and population of 1604 and 1777539 respectively, where the leader is called the City Manager\dots''} (\textbf{City}, Seen / Unseen entity) &
+\texttt{(Ciudad\_Ayala, governmentType, Council-manager\_government)}; \texttt{(..., leaderTitle, "City Manager")}; \texttt{(..., populationDensity, 1604.0)}; \dots &
+\textbf{Entity Memorization:} Hallucinates training entity \texttt{Atlantic\_City,\_New\_Jersey} and wrong values (0\% F1). &
+\textbf{Near-Exact Extraction:} Correctly copies \texttt{Ciudad\_Ayala}, \texttt{"City Manager"}, and numbers; minor wording miss (\texttt{democracy} vs.\ \texttt{government}). \\
 \midrule
-\emph{``Olga Bondareva died on December 9, 1991.''} (\textbf{Scientist}, Unseen domain) &
+\emph{``MotorSport Vision is located in the city of Fawkham.''} (\textbf{Airport}, Seen) &
+\texttt{(MotorSport\_Vision, city, Fawkham)} &
+Substitutes memorized airport entity. &
+\textbf{Near-Miss Predicate:} Emits \texttt{(MotorSport\_Vision, location, Fawkham)}—semantically valid but 0 under strict match. \\
+\midrule
+\emph{``Olga Bondareva died on December 9, 1991.''} (\textbf{Scientist}, Unseen) &
 \texttt{(Olga\_Bondareva, deathDate, 1991-12-09)} &
-\textbf{Out-of-Distribution Failure:} Predicts \texttt{(Abner\_(footballer), maidenFlight, 2014-01-09)} because neither \texttt{Olga\_Bondareva} nor the predicate \texttt{deathDate} appeared in training. \\
+\textbf{OOD Collapse:} Emits \texttt{(Abner\_(footballer), maidenFlight, 2014-01-09)}. &
+\textbf{Zero-Shot Transfer:} Correctly copies \texttt{Olga\_Bondareva}, \texttt{deathDate}, and ISO date \texttt{1991-12-09}. \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -295,69 +344,52 @@ Table~\ref{tab:qual} contrasts exact multi-triple extraction on seen domains aga
 % VI. DISCUSSION & ERROR ANALYSIS
 % ==============================================================================
 \section{Discussion and Error Analysis}
-Fig.~\ref{fig:errors} quantifies the six automated error categories across all 1,779 test instances.
+Fig.~\ref{fig:errors} quantifies the six automated error categories across all four models on the 1,779 test instances, and Table~\ref{tab:entity_overlap} correlates training-entity overlap with Micro F1.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig4_error_breakdown.png}
-\caption{Error taxonomy counts across all 1,779 test instances comparing \textsc{Transformer Base} and \textsc{Transformer Improved}.}
+\caption{Error taxonomy counts across all 1,779 test instances for all four models.}
 \label{fig:errors}
 \end{figure}
 
 \begin{table}[!t]
 \centering
-\caption{Correlation between training-entity overlap (\% of test triples with both $s, o$ seen in \texttt{train}) and \textsc{Transformer Improved} Micro F1 across representative seen domains.}
+\caption{Training-entity overlap (\% of test triples with both $s, o$ seen in \texttt{train}) vs.\ Micro F1 across representative seen domains.}
 \label{tab:entity_overlap}
 \setlength{\tabcolsep}{3.5pt}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lrrr@{}}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-\textbf{Seen Domain} & \textbf{$n$} & \textbf{Seen-Entity Triples} & \textbf{Imp.\ Micro F1} \\
+\textbf{Seen Domain} & \textbf{$n$} & \textbf{Seen-Ent.} & \textbf{Trans. Imp.} & \textbf{LLM DPO} \\
 \midrule
-Monument / Company & 46 / 66 & 100.0\% / 99.0\% & 92.05\% / 88.66\% \\
-Politician / Building / Food & 29 / 46 / 46 & 100.0\% & 80.20\%--80.79\% \\
-Astronaut / University & 82 / 90 & 68.1\% / 60.4\% & 59.77\% / 56.54\% \\
-Airport / Artist & 95 / 109 & 43.4\% / 27.4\% & 35.22\% / 22.25\% \\
-WrittenWork & 43 & 9.9\% & 9.76\% \\
-CelestialBody / City & 49 / 83 & 0.0\% / 0.0\% & 0.00\% / 0.00\% \\
+Monument / Company & 46 / 66 & 100.0\% / 99.0\% & 92.05\% / 88.66\% & \textbf{92.53\%} / \textbf{90.63\%} \\
+Politician / Building / Food & 29 / 46 / 46 & 100.0\% & 80.20--80.79\% & \textbf{81.82--90.82\%} \\
+Astronaut / University & 82 / 90 & 68.1\% / 60.4\% & 59.77\% / 56.54\% & \textbf{80.77\%} / 51.56\% \\
+Airport / Artist & 95 / 109 & 43.4\% / 27.4\% & 35.22\% / 22.25\% & \textbf{63.98\%} / \textbf{28.88\%} \\
+WrittenWork & 43 & 9.9\% & 9.76\% & \textbf{37.14\%} \\
+CelestialBody / City & 49 / 83 & 0.0\% / 0.0\% & 0.00\% / 0.00\% & \textbf{38.91\%} / \textbf{24.54\%} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 \begin{enumerate}
-    \item \textbf{Seen vs.\ Unseen Domain Bottleneck (From-Scratch Limit)}: The stark drop from \textbf{50.87\%} Micro F1 on seen domains to \textbf{0.75\%} on the 3 unseen domains (\emph{Film}: $0.12\%$, \emph{MusicalWork}: $0.47\%$, \emph{Scientist}: $1.75\%$) is the single largest error driver. Because unseen domains account for 45.7\% of test instances and introduce unseen DBpedia predicates, a closed-world Transformer trained purely from scratch cannot zero-shot infer unseen schema relations.
-    \item \textbf{Entity Memorization on Unseen Entities in Seen Domains}: Even within the 16 seen domains, \textsc{WebNLG+ 2020} evaluates heavily on \emph{unseen entities}. Measuring the fraction of test triples whose $(s, o)$ entities both appeared in \texttt{train.jsonl} reveals a near-monotonic 1-to-1 correlation with Micro F1 (Table~\ref{tab:entity_overlap}): domains with 99--100\% seen entities achieve \textbf{72.24\%--92.05\%} F1 (\emph{Monument}: 92.05\%, \emph{Company}: 88.66\%), intermediate-overlap domains scale proportionally (\emph{Astronaut}: 68.1\% overlap $\to$ 59.77\% F1; \emph{Airport}: 43.4\% $\to$ 35.22\%; \emph{WrittenWork}: 9.9\% $\to$ 9.76\%), and zero-overlap seen domains (\emph{City}, \emph{CelestialBody}: 0.0\% overlap) drop to \textbf{0.00\%} F1. As Table~\ref{tab:qual} shows, standard attention retrieves memorized training prototypes (\texttt{Atlantic\_City,\_New\_Jersey}) rather than copying unseen entities (\texttt{Ciudad\_Ayala}), confirming the absence of an explicit pointer-copy mechanism.
-    \item \textbf{Triple Cardinality and Overlapping Relations}: Counter-intuitively, 1-triple test sentences score lowest ($3.48\%$ F1) because a disproportionate share of 1-triple test examples come from unseen domains and unseen entities, whereas $\ge 3$-triple passages from seen domains achieve $33.19\%$ F1. Nevertheless, overlapping-relation errors remain high (1,238 examples for Improved, down from 1,345 for Base), and Exact-Set Accuracy drops from $21.20\%$ on 2-triple sentences to $9.24\%$ on $\ge 3$-triple sentences due to missing at least one edge.
-    \item \textbf{Impact of Architectural Improvements}: \textsc{Transformer Improved} cuts total error instances from 1,706 to 1,594, reduces missing-triple errors ($1,658 \to 1,515$) and hallucinations ($1,660 \to 1,503$), lowers predicate confusion ($15 \to 11$), and eliminates all format errors ($3 \to 0$). Weight tying and label smoothing directly curb overfitting on 35k pairs, while RoPE and SwiGLU strengthen multi-triple entity alignment.
-    \item \textbf{From-Scratch Transformer vs.\ Pretrained LLM}: While from-scratch Transformers master seen-domain structure (up to 92.05\% F1 on \emph{Monument}) and near-perfect syntax ($0.00\%$ unparseable), they cannot generalize zero-shot to unseen entities and predicates. Pretrained sub-3B LLMs (Track 2) directly address this limitation by transferring open-domain lexical copying and world knowledge from trillion-token pretraining.
+    \item \textbf{Entity Memorization vs.\ Lexical Copying}: Table~\ref{tab:entity_overlap} exposes the fundamental divide between Tracks 1 and 2. For \textsc{Transformer Improved}, Micro F1 tracks training-entity overlap almost 1-to-1, collapsing to \textbf{0.00\%} on \emph{City} and \emph{CelestialBody} (0\% seen-entity overlap). By contrast, \textsc{LLM DPO} copies unseen entities directly from context, achieving \textbf{38.91\%} on \emph{CelestialBody} (SFT: 46.29\%) and \textbf{24.54\%} on \emph{City}.
+    \item \textbf{Why Overall Strict F1 Peaks Near 46\%}: Although \textsc{LLM DPO} achieves \textbf{64.86\%} on seen domains, 45.7\% of test passages belong to three unseen domains whose DBpedia relation names (\emph{e.g.}, \texttt{doctoralAdvisor}, \texttt{cinematography}, \texttt{recordLabel}) never appear in training and are not supplied in the prompt. Under character-exact Full-Triple scoring, semantically accurate \emph{near misses} (\texttt{location} vs.\ \texttt{city}, \texttt{wrong\_entity}: 751, \texttt{wrong\_predicate}: 333) incur simultaneous FP and FN penalties—especially on \emph{MusicalWork} (3.97\% F1).
+    \item \textbf{How Reward-Guided DPO Improves over SFT}: SFT exhibited over-generation ($\text{Precision}=42.22\% < \text{Recall}=46.60\%$; 3,597 FP). Training on 424 self-generated error pairs directly suppresses spurious triples ($1,303 \to 1,269$ hallucination examples; $-245$ total FP), boosting Precision by \textbf{+2.21 pp} while simultaneously improving Recall ($+0.93$ pp) across both seen ($+1.53$ pp) and unseen ($+1.61$ pp) domains.
+    \item \textbf{Format Stability Trade-Off}: \textsc{Transformer Improved} achieves \textbf{0.00\%} unparseable rate due to its compact 16k domain-specific vocabulary, whereas both LLMs retain 25 malformed outputs (1.41\%, almost all in $\ge 3$-triple passages) caused by greedy repetition loops hitting the 220-token ceiling—a known artifact easily mitigated via repetition penalties or constrained decoding.
+    \item \textbf{Compute vs.\ Accuracy Trade-Off}: Track 1 trains in $\sim$70 minutes on an L4 GPU (4.18 GB VRAM, 52.8M params) and excels in closed-schema extraction ($>80\%$ F1 on 5 domains), whereas Track 2 requires an A100 GPU and 30$\times$ total parameters (1.56B, though only 18.5M trainable and 5.1--6.3 GB VRAM) to unlock open-domain zero-shot transfer.
 \end{enumerate}
 
 % ==============================================================================
 % VII. CONCLUSION
 % ==============================================================================
 \section{Conclusion}
-We presented an end-to-end Text-to-Triples and Knowledge Graph construction pipeline on \textsc{WebNLG+ 2020}, implementing a 100\% from-scratch Transformer Encoder--Decoder (\textsc{Base} and \textsc{Improved}) alongside a unified framework for sub-3B LLM fine-tuning, Full-Triple evaluation, and multi-document KG merging. Empirically, combining Pre-LN, RMSNorm, SwiGLU, RoPE, weight tying, and label smoothing lifts from-scratch test Micro F1 from \textbf{22.27\%} to \textbf{29.75\%} ($+7.48$ pp, and \textbf{50.87\%} on seen domains) and increases Exact-Set Accuracy by \textbf{2.54$\times$} ($4.10\% \to 10.40\%$) with \textbf{22.3\% fewer parameters} and \textbf{0.00\%} unparseable outputs, while multi-document merging removes $67.2\%$ duplicate triples into a coherent 1,931-edge KG. Future work integrates pointer-copy mechanisms and completes cross-track evaluation against QLoRA SFT and GRPO/DPO-aligned sub-3B LLMs.
+We built and rigorously evaluated an end-to-end Text-to-Triples and multi-document Knowledge Graph construction pipeline on \textsc{WebNLG+ 2020} across four models spanning two paradigms. In Track 1, upgrading a 100\% from-scratch Transformer with Pre-LN, RMSNorm, SwiGLU, RoPE, weight tying, and label smoothing lifts test Micro F1 from \textbf{22.27\%} to \textbf{29.75\%} ($+7.48$ pp, \textbf{50.87\%} on seen domains) and Exact-Set Accuracy by \textbf{2.54$\times$} with \textbf{22.3\% fewer parameters} and \textbf{0.00\%} malformed outputs. In Track 2, LoRA \texttt{bf16} fine-tuning of \texttt{Qwen2.5-1.5B-Instruct} ($1.56\text{B} < 3\text{B}$) with completion-only loss masking raises Micro F1 to \textbf{44.30\%}, and \textbf{Reward-Guided DPO} over 424 self-generated error pairs further elevates every metric to \textbf{45.93\%} Micro F1, \textbf{45.12\%} Macro F1, \textbf{26.64\%} Exact-Set Accuracy, \textbf{64.86\%} seen F1, and \textbf{20.51\%} unseen F1 ($27.3\times$ over from-scratch), yielding a deduplicated 2,509-edge KG with only 19 connected components. Future work includes canonical target triple ordering, repetition-penalized or self-consistency decoding to eliminate greedy loops, and ontology-guided schema prompting for unseen domains.
 
-\section*{Reproducibility and Team Contributions}
-All source code, YAML configs, unit tests, evaluation scripts, figures, and Colab notebooks are publicly available at \url{https://github.com/dxbang1383/NLP_KG}. Table~\ref{tab:team} summarizes team responsibilities.
-
-\begin{table}[!htbp]
-\centering
-\caption{Division of responsibilities across the three team members.}
-\label{tab:team}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}p{0.26\columnwidth}p{0.68\columnwidth}@{}}
-\toprule
-\textbf{Member} & \textbf{Assigned Modules \& Deliverables} \\
-\midrule
-\textbf{Do Xuan Bang} & Shared core pipeline (\texttt{src/data.py}, \texttt{evaluate.py}, \texttt{kg.py}, \texttt{utils.py}); Track 1 from-scratch Transformer (\texttt{src/transformer/}, Base \& Improved), unit tests, Colab GPU runs, 300 DPI plotting, and Track 1 IEEE report. \\
-\textbf{Dang Trung Hieu} & Track 2 sub-3B Pretrained LLM SFT Baseline (\texttt{src/llm/train\_sft.py}, QLoRA, completion-only loss masking) and Track 2 Baseline report sections. \\
-\textbf{Nguyen Duc Tuan} & Track 2 post-SFT improvement (\texttt{src/llm/train\_improved.py}, GRPO/DPO), cross-track integration, and final IEEE editing. \\
-\bottomrule
-\end{tabular}
-\end{table}
+\section*{Reproducibility}
+All source code, YAML configs, 14 unit tests, evaluation scripts, 300 DPI figures, and executed Colab notebooks are publicly available at \url{https://github.com/dxbang1383/NLP_KG}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

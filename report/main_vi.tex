@@ -37,37 +37,39 @@ Mã nguồn GitHub: \url{https://github.com/dxbang1383/NLP_KG}}
 % I. TÓM TẮT (ABSTRACT)
 % ==============================================================================
 \begin{abstract}
-Xây dựng Đồ thị Tri thức (Knowledge Graph -- KG) có cấu trúc từ văn bản tiếng Anh phi cấu trúc đòi hỏi hệ thống xác định chính xác thực thể, giá trị và quan hệ ngữ nghĩa dưới dạng bộ ba (chủ thể, quan hệ, đối tượng). Trong báo cáo này, chúng tôi thiết kế, cài đặt và đánh giá có hệ thống một pipeline trích xuất Text-to-Triples kết hợp hợp nhất KG đa văn bản trên bộ dữ liệu \textsc{WebNLG+ 2020} tiếng Anh (35.426 mẫu huấn luyện, 1.667 mẫu kiểm định và 1.779 mẫu kiểm thử trên 19 miền, gồm 3 miền mới chưa từng xuất hiện lúc train). Áp dụng chung quy ước tuần tự hóa (\texttt{<subj> S <rel> P <obj> O <sep> ...}) và bộ thước đo nghiêm ngặt ở mức toàn bộ bộ ba (Full-Triple), chúng tôi triển khai song song hai hướng: (1) \textbf{Transformer Encoder--Decoder tự cài đặt 100\% từ đầu} chỉ dùng phép toán tensor sơ cấp (không dùng \texttt{nn.Transformer*}), so sánh bản gốc Vaswani et al.\ (2017) \emph{Base} (6/6 tầng, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$, 67,95M tham số) với bản \emph{Improved} tích hợp Pre-LN, RMSNorm, SwiGLU, Rotary Position Embedding (RoPE), chia sẻ trọng số embedding (52,82M tham số, giảm 22,3\%) và label smoothing ($\epsilon{=}0.1$); và (2) \textbf{Tinh chỉnh có giám sát (SFT) mô hình LLM dưới 3B} (\texttt{Qwen2.5-1.5B-Instruct} bằng QLoRA, chỉ tính loss phần trả lời) cùng hậu huấn luyện tăng cường. Trên tập test \textsc{WebNLG+ 2020}, \textsc{Transformer Base} đạt \textbf{22,27\%} Micro F1 (\textbf{39,10\%} trên miền đã gặp; \textbf{4,10\%} Exact-Set), còn \textsc{Transformer Improved} nâng mạnh lên \textbf{29,75\%} Micro F1 ($+7,48$ điểm \%, tăng $33,6\%$ tương đối), \textbf{50,87\%} Micro F1 trên miền đã gặp ($+11,77$ điểm \%, đạt tới \textbf{92,05\%} trên miền \emph{Monument} và \textbf{88,66\%} trên \emph{Company}), \textbf{10,40\%} Exact-Set ($2,54\times$) và \textbf{0,00\%} lỗi định dạng. Hợp nhất đa văn bản gom 5.883 bộ ba dự đoán thành một KG gồm \textbf{1.931} cạnh duy nhất (giảm $67,2\%$ trùng lặp) trên \textbf{1.247} đỉnh và \textbf{28} thành phần liên thông. Phân tích lỗi phân tầng chỉ rõ giới hạn tổng quát hóa zero-shot của mô hình học từ đầu trên miền chưa gặp ($0,75\%$ F1) và thực thể mới, làm nền tảng cho hướng LLM tiền huấn luyện.
+Xây dựng Đồ thị Tri thức (Knowledge Graph -- KG) có cấu trúc từ văn bản tiếng Anh phi cấu trúc đòi hỏi hệ thống trích xuất chính xác thực thể, giá trị và quan hệ ngữ nghĩa dưới dạng bộ ba (chủ thể, quan hệ, đối tượng). Trong báo cáo này, chúng tôi thiết kế, cài đặt và đánh giá có hệ thống một pipeline trích xuất Text-to-Triples kết hợp hợp nhất KG đa văn bản trên bộ dữ liệu \textsc{WebNLG+ 2020} tiếng Anh (35.426 mẫu huấn luyện, 1.667 mẫu kiểm định và 1.779 mẫu kiểm thử trên 19 miền, gồm 3 miền chưa từng xuất hiện lúc train chiếm 45,7\% tập test). Áp dụng chung quy ước tuần tự hóa (\texttt{<subj> S <rel> P <obj> O <sep> ...}) và thước đo khớp chính xác toàn bộ bộ ba (Full-Triple), chúng tôi so sánh bốn mô hình thuộc hai hướng: (1) \textbf{Transformer Encoder--Decoder tự cài đặt 100\% từ đầu} bằng phép toán tensor sơ cấp (không dùng \texttt{nn.Transformer*}), đối chiếu \textsc{Transformer Base} (67,95M tham số) với \textsc{Transformer Improved} tích hợp Pre-LN, RMSNorm, SwiGLU, RoPE, chia sẻ trọng số (52,82M tham số, giảm 22,3\%) và label smoothing ($\epsilon{=}0,1$); và (2) \textbf{Mô hình Ngôn ngữ Lớn (LLM) tiền huấn luyện dưới 3B tham số} (\texttt{Qwen2.5-1.5B-Instruct}, 1,56B tham số) tinh chỉnh bằng LoRA \texttt{bf16} (18,46M tham số huấn luyện, 1,18\%) với mask loss chỉ tính phần trả lời (\textsc{LLM SFT}), tiếp nối bằng \textbf{Tối ưu hóa sở thích trực tiếp dẫn hướng phần thưởng (\textsc{LLM DPO})} trên 424 cặp lỗi tự sinh chấm theo Triple-F1, hợp lệ cú pháp và Exact-Set. Trên tập test \textsc{WebNLG+ 2020}, \textsc{Transformer Improved} nâng Micro F1 từ \textbf{22,27\%} lên \textbf{29,75\%} ($+7,48$ điểm \%, \textbf{50,87\%} trên miền đã gặp, \textbf{0,00\%} lỗi định dạng), nhưng chỉ đạt \textbf{0,75\%} trên miền mới. Chuyển giao tri thức tiền huấn luyện qua \textsc{LLM SFT} nâng Micro F1 tổng lên \textbf{44,30\%} (\textbf{63,33\%} miền đã gặp, \textbf{18,90\%} miền mới), và \textsc{LLM DPO} tiếp tục cải thiện đồng loạt mọi chỉ số lên \textbf{45,93\%} Micro F1 ($+1,63$ điểm \%), \textbf{45,12\%} Macro F1, \textbf{26,64\%} Exact-Set, \textbf{64,86\%} miền đã gặp và \textbf{20,51\%} miền mới (gấp $27,3\times$ so với học từ đầu). Hợp nhất đa văn bản gom 6.035 bộ ba dự đoán của DPO thành một KG gồm \textbf{2.509} cạnh duy nhất (giảm $58,4\%$ trùng lặp) trên \textbf{1.448} đỉnh và \textbf{19} thành phần liên thông.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Xây dựng Đồ thị Tri thức, Text-to-Triples, Transformer, Rotary Position Embedding, SwiGLU, Fine-Tuning, WebNLG+ 2020.
+Xây dựng Đồ thị Tri thức, Text-to-Triples, Transformer, Rotary Position Embedding, SwiGLU, LoRA, Direct Preference Optimization, WebNLG+ 2020.
 \end{IEEEkeywords}
 
 % ==============================================================================
 % II. GIỚI THIỆU (INTRODUCTION)
 % ==============================================================================
 \section{Giới thiệu}
-Đồ thị Tri thức (Knowledge Graph -- KG) biểu diễn tri thức thực tế dưới dạng đa đồ thị có hướng, có nhãn gồm các bộ ba $(s, p, o)$ tương ứng \emph{chủ thể} (subject), \emph{quan hệ} (predicate) và \emph{đối tượng/giá trị} (object). KG là nền tảng của tìm kiếm ngữ nghĩa, hỏi đáp, kiểm chứng sự thật và RAG. Tuy nhiên, phần lớn tri thức nằm ở dạng văn bản tự nhiên, thúc đẩy các hệ thống \emph{xây dựng đồ thị tri thức tự động (KGC)} trích xuất bộ ba từ văn bản và hợp nhất tri thức qua nhiều tài liệu.
+Đồ thị Tri thức (Knowledge Graph -- KG) biểu diễn tri thức thực tế dưới dạng đa đồ thị có hướng, có nhãn gồm các bộ ba quan hệ $(s, p, o)$ biểu thị thực thể \emph{chủ thể (subject)}, \emph{quan hệ (predicate)} và \emph{đối tượng (object)} hoặc giá trị literal. KG là nền tảng của nhiều ứng dụng như tìm kiếm ngữ nghĩa, hỏi đáp, kiểm chứng sự thật và truy xuất tăng cường sinh (RAG). Tuy nhiên, phần lớn tri thức nhân loại tồn tại trong văn bản ngôn ngữ tự nhiên phi cấu trúc, thúc đẩy nhu cầu xây dựng các hệ thống \emph{Xây dựng Đồ thị Tri thức tự động (KGC)} nhằm trích xuất bộ ba chuẩn hóa từ văn bản thô và hợp nhất chúng xuyên suốt nhiều tài liệu.
 
-Các pipeline KGC cổ điển tách rời nhận diện thực thể (NER), đồng tham chiếu và phân loại quan hệ, dễ lan truyền lỗi và kém hiệu quả khi câu có quan hệ chồng lấn. Hướng sinh chuỗi đầu-cuối (Seq2Seq) \cite{cabot2021rebel} chuyển bài toán thành sinh chuỗi có điều kiện: mô hình đọc văn bản tiếng Anh và sinh tự hồi quy chuỗi bộ ba tuần tự hóa, sau đó phân tích cú pháp và hợp nhất đa văn bản.
+Các pipeline KGC cổ điển tách rời nhận dạng thực thể (NER), giải quyết đồng tham chiếu và phân loại quan hệ, dễ gây lan truyền lỗi và gặp khó khăn khi nhiều bộ ba chồng lấn chung thực thể. Cách tiếp cận sinh chuỗi tuần tự (Seq2Seq linearization) chuyển bài toán Text-to-Triples thành sinh ngôn ngữ có điều kiện \cite{cabot2021rebel}: mô hình đọc đoạn văn tiếng Anh và sinh tự hồi quy chuỗi bộ ba có thẻ cấu trúc, sau đó tách bộ ba và hợp nhất thành đồ thị.
 
-Trong bài tập lớn này, chúng tôi xây dựng hệ thống Text-to-Triples và hợp nhất KG thống nhất trên tập \textsc{WebNLG+ 2020} \cite{castroferreira2020webnlg} theo hai hướng song song:
+Trong bài tập lớn này, chúng tôi xây dựng và đối chuẩn hoàn chỉnh hệ thống Text-to-Triples và hợp nhất KG trên \textsc{WebNLG+ 2020} \cite{castroferreira2020webnlg} theo hai nhánh song song:
 \begin{enumerate}
-    \item \textbf{Bài 1 -- Transformer Encoder--Decoder tự cài đặt từ đầu}: Tự lập trình 100\% bằng các lớp PyTorch cơ bản, tuyệt đối không dùng \texttt{nn.Transformer*}; đối sánh \textsc{Transformer Base} \cite{vaswani2017attention} với \textsc{Transformer Improved} (Pre-LN \cite{xiong2020preln}, RMSNorm \cite{zhang2019rmsnorm}, SwiGLU \cite{shazeer2020glu}, RoPE \cite{su2024roformer}, Weight Tying \cite{press2017tying}) dùng BPE tokenizer chỉ huấn luyện trên tập \texttt{train}.
-    \item \textbf{Bài 2 -- Fine-tuning Pretrained LLM dưới 3B}: Thực hiện SFT trên \texttt{Qwen2.5-1.5B-Instruct} \cite{qwen2024qwen25} bằng QLoRA 4-bit \cite{hu2022lora,dettmers2023qlora} với cơ chế mask loss phần prompt (\texttt{-100}) và hậu huấn luyện bằng DPO/GRPO \cite{rafailov2023dpo,shao2024deepseekmath}.
-    \item \textbf{Đánh giá thống nhất \& Hợp nhất KG}: Dùng chung dữ liệu, bộ serialize/parse, thước đo Full-Triple Micro/Macro F1, Exact-Set, phân tầng theo số bộ ba ($1, 2, \ge 3$) và miền \emph{seen/unseen}, phân loại lỗi tự động và hợp nhất KG.
+    \item \textbf{Bài 1 — Transformer Encoder--Decoder huấn luyện từ đầu}: Tự cài đặt 100\% chỉ bằng các lớp PyTorch sơ cấp (\texttt{nn.Embedding}, \texttt{nn.Linear}, \texttt{nn.LayerNorm}, \texttt{nn.Dropout} và phép toán tensor), nghiêm cấm \texttt{nn.Transformer*} và \texttt{nn.MultiheadAttention}. So sánh bản gốc \textsc{Transformer Base} \cite{vaswani2017attention} với bản \textsc{Transformer Improved} tích hợp Pre-LN \cite{xiong2020preln}, RMSNorm \cite{zhang2019rmsnorm}, SwiGLU \cite{shazeer2020glu}, RoPE \cite{su2024roformer} và chia sẻ trọng số \cite{press2017tying}, sử dụng bộ tách từ Byte-Level BPE huấn luyện độc lập trên tập train.
+    \item \textbf{Bài 2 — Tinh chỉnh LLM tiền huấn luyện dưới 3B \& Hậu huấn luyện DPO}: Tinh chỉnh có giám sát (SFT) mô hình \texttt{Qwen2.5-1.5B-Instruct} \cite{qwen2024qwen25} ($1,56\text{B} < 3\text{B}$ tham số) bằng LoRA \texttt{bf16} \cite{hu2022lora} có mask loss chỉ tính trên phần trả lời, sau đó cải tiến hậu huấn luyện bằng \textbf{Reward-Guided DPO} \cite{rafailov2023dpo} trên các cặp lỗi thật của SFT chấm theo phần thưởng của chính bài toán.
+    \item \textbf{Đánh giá thống nhất và Hợp nhất KG đa văn bản}: Cả bốn mô hình dùng chung dữ liệu tiền xử lý, quy ước tuần tự hóa/tách bộ ba, thước đo Full-Triple Micro/Macro F1, Exact-Set, phân tầng theo số bộ ba ($1, 2, \ge 3$) và miền đã gặp/chưa gặp, phân loại lỗi tự động và hợp nhất đồ thị.
 \end{enumerate}
 
 % ==============================================================================
-% III. CÔNG TRÌNH LIÊN QUAN (RELATED WORK)
+% III. NGHIÊN CỨU LIÊN QUAN (RELATED WORK)
 % ==============================================================================
-\section{Công trình liên quan}
-\subsection{Từ mô hình hồi quy (RNN/LSTM) tới kiến trúc Transformer}
-Trước năm 2017, bài toán Seq2Seq chủ yếu dùng RNN/LSTM đọc tuần tự từng từ trái sang phải, gây nghẽn song song GPU và suy giảm ngữ cảnh xa do triệt tiêu đạo hàm. Vaswani et al.\ \cite{vaswani2017attention} đề xuất \emph{Transformer} thay thế hoàn toàn hồi quy bằng Multi-Head Self-Attention và Cross-Attention, kết nối mọi cặp từ trong $\mathcal{O}(1)$ bước. Các nghiên cứu sau đó cải tiến mạnh độ ổn định và hiệu suất tham số qua Pre-LN \cite{xiong2020preln}, RMSNorm \cite{zhang2019rmsnorm}, SwiGLU \cite{shazeer2020glu} và RoPE \cite{su2024roformer}.
+\section{Nghiên cứu liên quan}
+\subsection{Từ Mạng hồi quy đến Kiến trúc Transformer Hiện đại}
+Trước năm 2017, mô hình hóa chuỗi-sang-chuỗi chủ yếu dựa trên RNN và LSTM xử lý tuần tự từ trái sang phải, hạn chế khả năng song song hóa trên GPU và suy giảm khi mô hình hóa phụ thuộc xa. Vaswani et al.\ \cite{vaswani2017attention} đề xuất kiến trúc \emph{Transformer}, thay thế hoàn toàn cơ chế hồi quy bằng Multi-Head Self-Attention và Encoder--Decoder Cross-Attention, kết nối mọi cặp vị trí với độ dài đường dẫn $\mathcal{O}(1)$ và chi phí chú ý $\mathcal{O}(L^2)$.
 
-\subsection{Trích xuất bộ ba dạng sinh và Mô hình Ngôn ngữ Lớn}
-REBEL \cite{cabot2021rebel} chứng minh tuần tự hóa bộ ba bằng thẻ đặc biệt giúp mô hình Seq2Seq trích xuất đồng thời thực thể và quan hệ chồng lấn. Tập \textsc{WebNLG+ 2020} \cite{castroferreira2020webnlg} chuẩn hóa bài toán hai chiều RDF--Text và đưa vào 3 miền kiểm thử hoàn toàn mới (\emph{Film}, \emph{MusicalWork}, \emph{Scientist}). Khác với Transformer học từ đầu, LLM tiền huấn luyện dưới 3B \cite{qwen2024qwen25} kế thừa tri thức ngôn ngữ rộng lớn, tinh chỉnh nhẹ bằng LoRA/QLoRA \cite{hu2022lora,dettmers2023qlora} và căn chỉnh theo phần thưởng F1 qua DPO/GRPO \cite{rafailov2023dpo,shao2024deepseekmath}.
+Các cải tiến kiến trúc sau đó giúp ổn định tối ưu hóa và nâng cao hiệu quả tham số so với Post-LN Transformer 2017: \emph{Pre-LN} đặt chuẩn hóa bên trong nhánh dư giúp dòng gradient mượt mà \cite{xiong2020preln}; \emph{RMSNorm} bỏ bước trừ kỳ vọng nhưng vẫn giữ bất biến tỷ lệ \cite{zhang2019rmsnorm}; \emph{SwiGLU} bổ sung cơ chế cổng nhân trong tầng FFN \cite{shazeer2020glu}; và \emph{Rotary Position Embedding (RoPE)} nhúng trực tiếp khoảng cách vị trí tương đối vào tích vô hướng truy vấn--khóa \cite{su2024roformer}.
+
+\subsection{Trích xuất Thông tin Sinh chuỗi, LoRA và Căn chỉnh Sở thích}
+REBEL \cite{cabot2021rebel} chứng minh tuần tự hóa bằng token đánh dấu giúp mô hình Seq2Seq trích xuất đồng thời thực thể và quan hệ chồng lấn trong một lượt sinh. Bộ chuẩn \textsc{WebNLG+ 2020} \cite{castroferreira2020webnlg} đặt ra thử thách trích xuất RDF từ văn bản gồm ba miền hoàn toàn mới ở tập test (\emph{Film}, \emph{MusicalWork}, \emph{Scientist}). Trong khi Transformer huấn luyện từ đầu phải tự học cả ngữ pháp tiếng Anh lẫn lược đồ quan hệ từ cặp dữ liệu train, các LLM dưới 3B \cite{qwen2024qwen25} kế thừa tri thức ngôn ngữ rộng lớn và có thể tinh chỉnh gọn nhẹ bằng LoRA/QLoRA \cite{hu2022lora,dettmers2023qlora}. Vượt lên trên SFT ở mức token, các phương pháp hậu huấn luyện theo phần thưởng như DPO \cite{rafailov2023dpo} và GRPO \cite{shao2024deepseekmath} giúp căn chỉnh trực tiếp phân phối sinh theo thước đo cấp tập hợp (Triple F1 và tính hợp lệ cú pháp) mà không cần huấn luyện thêm mạng Critic riêng biệt.
 
 % ==============================================================================
 % IV. PHƯƠNG PHÁP (METHODOLOGY)
@@ -75,14 +77,14 @@ REBEL \cite{cabot2021rebel} chứng minh tuần tự hóa bộ ba bằng thẻ �
 \section{Phương pháp}
 
 \subsection{Phát biểu bài toán và Tuần tự hóa bộ ba}
-Cho đoạn văn tiếng Anh $X = (x_1, \dots, x_S)$, hệ thống cần sinh tập bộ ba $\mathcal{T} = \{(s_k, p_k, o_k)\}_{k=1}^{M}$. Chúng tôi tuần tự hóa $\mathcal{T}$ thành chuỗi đích $Y$ với 4 thẻ đặc biệt (\texttt{<subj>}, \texttt{<rel>}, \texttt{<obj>}, \texttt{<sep>}):
+Cho đoạn văn tiếng Anh đầu vào $X = (x_1, \dots, x_S)$, hệ thống cần dự đoán tập các bộ ba sự kiện $\mathcal{T} = \{(s_k, p_k, o_k)\}_{k=1}^{M}$. Chúng tôi tuần tự hóa $\mathcal{T}$ thành chuỗi đích chuẩn hóa $Y$ bằng bốn token cấu trúc (\texttt{<subj>}, \texttt{<rel>}, \texttt{<obj>}, \texttt{<sep>}):
 \begin{equation}
 Y = \texttt{<subj>}\ s_1\ \texttt{<rel>}\ p_1\ \texttt{<obj>}\ o_1\ \texttt{<sep>}\ \cdots\ \texttt{<obj>}\ o_M.
 \end{equation}
-Khi suy luận, bộ parser chịu lỗi tách theo \texttt{<sep>} và kiểm tra cú pháp thẻ, trả về tập bộ ba kèm cờ \texttt{parse\_ok}. Kiểm thử round-trip trên toàn bộ 38.872 mẫu \textsc{WebNLG+ 2020} đạt 0 lỗi (100\% khôi phục nguyên vẹn).
+Ở pha suy luận, bộ phân tích cú pháp bằng biểu thức chính quy tách chuỗi theo \texttt{<sep>} và kiểm tra tính hợp lệ nghiêm ngặt của các thẻ, trả về danh sách bộ ba cùng cờ \texttt{parse\_ok}. Kiểm thử trên toàn bộ 38.872 mẫu \textsc{WebNLG+ 2020} cho 0 lỗi khứ hồi (đảo ngược chính xác 100\%).
 
-\subsection{Bài 1: Transformer Encoder--Decoder tự cài đặt từ đầu}
-Toàn bộ kiến trúc được tự lập trình trong \texttt{src/transformer/model.py}, tuyệt đối không sử dụng \texttt{nn.Transformer*} hay \texttt{nn.MultiheadAttention} (Hình~\ref{fig:arch}).
+\subsection{Bài 1: Transformer Encoder--Decoder Huấn luyện từ đầu}
+Chúng tôi tự cài đặt toàn bộ kiến trúc Transformer trong \texttt{src/transformer/model.py}, tuyệt đối không sử dụng \texttt{nn.Transformer*} hay \texttt{nn.MultiheadAttention} (Hình~\ref{fig:arch}).
 
 \begin{figure}[t]
 \centering
@@ -100,13 +102,13 @@ Toàn bộ kiến trúc được tự lập trình trong \texttt{src/transformer
 \node[box, above=of enc_sa] (enc_ffn) {FFN (ReLU / SwiGLU)\\+ Residual \& Norm};
 \node[draw=blue!50!black, thick, rounded corners=3pt, fit=(enc_sa)(enc_ffn), inner sep=5pt, label={[font=\scriptsize\bfseries, text=blue!50!black]left:$6\times$}] (enc_blk) {};
 
-\node[io, right=1.1cm of src] (tgt) {Bộ ba dịch phải $Y_{<t}$ (\texttt{<bos>}\dots)};
+\node[io, right=1.1cm of src] (tgt) {Chuỗi bộ ba dịch phải $Y_{<t}$ (\texttt{<bos>}\dots)};
 \node[decbox, above=of tgt] (emb_t) {Tgt Embedding $\times\sqrt{d_{\text{model}}}$ + PE};
 \node[decbox, above=of emb_t] (dec_sa) {Masked Self-Attention\\(Causal \& Pad Mask)};
 \node[decbox, above=of dec_sa] (dec_ca) {Encoder--Decoder\\Cross-Attention};
 \node[decbox, above=of dec_ca] (dec_ffn) {FFN (ReLU / SwiGLU)\\+ Residual \& Norm};
 \node[draw=orange!60!black, thick, rounded corners=3pt, fit=(dec_sa)(dec_ca)(dec_ffn), inner sep=5pt, label={[font=\scriptsize\bfseries, text=orange!60!black]right:$6\times$}] (dec_blk) {};
-\node[decbox, above=0.5cm of dec_blk, fill=green!10] (proj) {Chiếu tuyến tính ($d_{\text{model}}\!\to\!V$)\\\& Softmax / Beam Search};
+\node[decbox, above=0.5cm of dec_blk, fill=green!10] (proj) {Tầng chiếu tuyến tính ($d_{\text{model}}\!\to\!V$)\\\& Softmax / Beam Search};
 
 \draw[arr] (src) -- (emb_s);
 \draw[arr] (emb_s) -- (enc_sa);
@@ -119,56 +121,75 @@ Toàn bộ kiến trúc được tự lập trình trong \texttt{src/transformer
 \draw[arr] (enc_ffn.east) -- ++(0.45,0) |- node[pos=0.25, right, font=\scriptsize] {$K, V$} (dec_ca.west);
 \end{tikzpicture}%
 }
-\caption{Sơ đồ khối kiến trúc Transformer Encoder--Decoder tự cài đặt trong \texttt{src/transformer/model.py} (6 tầng Encoder / 6 tầng Decoder, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$).}
+\caption{Kiến trúc Transformer Encoder--Decoder tự cài đặt từ đầu trong \texttt{src/transformer/model.py} (6 tầng Encoder / 6 tầng Decoder, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$).}
 \label{fig:arch}
 \end{figure}
 
-\subsubsection{Tokenizer BPE huấn luyện riêng trên tập train}
-Byte-Level BPE ($V{=}16.000$, tần suất tối thiểu $2$) \cite{sennrich2016bpe} được huấn luyện \emph{chỉ trên \texttt{train.jsonl}} (gồm cả câu nguồn và chuỗi bộ ba đích), giữ nguyên 8 special token. Khi giải mã, chỉ bỏ 3 token điều khiển (\texttt{<pad>}, \texttt{<bos>}, \texttt{<eos>}) và giữ nguyên 4 thẻ bộ ba.
+\subsubsection{Bộ tách từ Byte-Level BPE chỉ học trên tập Train}
+Bộ tách từ Byte-Level BPE dùng chung ($V{=}16.000$, tần suất tối thiểu $2$) \cite{sennrich2016bpe} được huấn luyện \emph{nghiêm ngặt} chỉ trên \texttt{train.jsonl}, giữ cố định 8 token đặc biệt (\texttt{<pad>}, \texttt{<bos>}, \texttt{<eos>}, \texttt{<unk>}, \texttt{<subj>}, \texttt{<rel>}, \texttt{<obj>}, \texttt{<sep>}).
 
-\subsubsection{Attention, Mặt nạ và Ổn định số học FP16}
-Scaled Dot-Product Attention tính:
+\subsubsection{Attention, Masking và Ổn định số học FP16}
+Scaled Dot-Product Attention được tính theo:
 \begin{equation}
 \text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M\right) V,
 \label{eq:attn}
 \end{equation}
-với $d_k{=}64$ và $M$ che vị trí \texttt{<pad>} cùng vị trí tương lai ($j > i$) bằng $-10^9$. Cả $H{=}8$ heads chạy song song trên GPU; bước tính điểm, che mask và softmax trong \eqref{eq:attn} tắt autocast cục bộ để luôn chạy ở \texttt{float32}, loại bỏ hoàn toàn tràn số FP16.
+với $d_k{=}64$ và $M$ che các vị trí \texttt{<pad>} cùng vị trí tương lai ($j > i$) bằng $-10^9$. Khi bật mixed-precision (\texttt{torch.amp.autocast}), phần chia tỷ lệ, che mặt nạ và softmax được ép tính ở \texttt{float32} nhằm tránh tràn số FP16.
 
-\subsubsection{Cấu hình Baseline (\textsc{Transformer Base})}
-Đúng cấu hình Vaswani et al.\ \cite{vaswani2017attention}: 6/6 tầng, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$, dropout $0.1$, Sinusoidal PE, Post-LN với LayerNorm, ReLU FFN, không chia sẻ embedding (67.954.176 tham số), Teacher Forcing, Cross-Entropy Loss chuẩn ($\epsilon{=}0$) và Noam warmup (4.000 bước, đỉnh $\text{lr}{=}5\times 10^{-4}$).
+\subsubsection{Bản gốc (\textsc{Transformer Base}) và Bản cải tiến (\textsc{Transformer Improved})}
+\textsc{Transformer Base} tái hiện đúng Vaswani et al.\ \cite{vaswani2017attention}: 6/6 tầng, $d_{\text{model}}{=}512$, 8 heads, $d_{\text{ff}}{=}2048$, dropout $0,1$, PE sin--cos cố định, Post-LN LayerNorm, FFN ReLU, không chia sẻ embedding (67,95M tham số), Cross-Entropy chuẩn ($\epsilon{=}0,0$) và lịch học Noam warmup (4.000 bước, đỉnh $\text{lr}{=}5\times 10^{-4}$). \textsc{Transformer Improved} giữ nguyên khung 6/6, $d_{\text{model}}{=}512$ và tích hợp sáu nâng cấp:
+\begin{itemize}
+    \item \textbf{Pre-LN} \cite{xiong2020preln} + \textbf{RMSNorm} \cite{zhang2019rmsnorm} tính ở \texttt{float32} giúp ổn định dòng gradient;
+    \item \textbf{SwiGLU FFN} \cite{shazeer2020glu} với chiều ẩn $1408 \approx \frac{2}{3}d_{\text{ff}}$;
+    \item \textbf{RoPE} \cite{su2024roformer} xoay từng cặp tọa độ $(Q, K)$ trong Self-Attention;
+    \item \textbf{Chia sẻ trọng số (Weight Tying)} \cite{press2017tying} giữa embedding nguồn/đích và tầng chiếu đầu ra—giảm \textbf{22,3\%} tham số xuống \textbf{52,82M}—kết hợp dropout $0,15$, label smoothing $\epsilon{=}0,1$ và lịch học Warmup--Cosine (2.000 bước warmup, đỉnh $\text{lr}{=}3\times 10^{-4}$).
+\end{itemize}
+Khi suy luận, cả hai bản dùng Beam Search có chuẩn hóa độ dài \cite{wu2016gnmt} với $(k{=}4, \alpha{=}0,6)$ cho Base và $(k{=}5, \alpha{=}0,8)$ cho Improved.
 
-\subsubsection{Cải tiến kiến trúc (\textsc{Transformer Improved})}
-Giữ nguyên 6/6 tầng và $d_{\text{model}}{=}512$, kết hợp 6 nâng cấp: (1) \textbf{Pre-LN} \cite{xiong2020preln}; (2) \textbf{RMSNorm} \cite{zhang2019rmsnorm}; (3) \textbf{SwiGLU FFN} \cite{shazeer2020glu} (chiều ẩn $1408$); (4) \textbf{RoPE} \cite{su2024roformer} mã hóa khoảng cách tương đối; (5) \textbf{Weight Tying} \cite{press2017tying} giảm \textbf{22,3\%} tham số từ 67,95M xuống \textbf{52.818.432}; và (6) dropout $0.15$, label smoothing $\epsilon{=}0.1$, lịch Warmup--Cosine (2.000 bước, $\text{lr}{=}3\times 10^{-4}$).
+\subsection{Bài 2: Tinh chỉnh LLM dưới 3B (SFT) và Reward-Guided DPO}
+Để đối chiếu với mô hình học từ đầu trong ràng buộc nghiêm ngặt $<3\text{B}$ tham số, Bài 2 sử dụng \texttt{Qwen/Qwen2.5-1.5B-Instruct} \cite{qwen2024qwen25} ($1,56\text{B}$ tổng tham số, Apache 2.0) trong \texttt{src/llm/}.
 
-\subsubsection{Sinh chuỗi tự hồi quy bằng Beam Search}
-Encoder chạy 1 lần, Decoder sinh tự hồi quy dùng Beam Search có phạt độ dài \cite{wu2016gnmt}:
+\subsubsection{Tinh chỉnh có giám sát (\textsc{LLM SFT})}
+Mỗi đoạn văn đầu vào được đóng gói theo chat template chuẩn của Qwen (system prompt quy định đúng định dạng \texttt{<subj>}/\texttt{<rel>}/\texttt{<obj>}/\texttt{<sep>}, kèm \texttt{Text: \{x\}\textbackslash nTriples:}). Chúng tôi gắn adapter LoRA \cite{hu2022lora} ($r{=}16$, $\alpha{=}32$, dropout $0,05$) vào cả 7 lớp chiếu attention và MLP (\texttt{q, k, v, o, gate, up, down}), tạo ra \textbf{18.464.768 tham số huấn luyện (1,18\%)} chạy ở \texttt{bfloat16}. Quan trọng nhất là cơ chế \textbf{mask loss chỉ tính phần trả lời (completion-only loss masking)}: gán nhãn $-100$ cho toàn bộ token thuộc prompt và padding để Cross-Entropy chỉ tối ưu trên chuỗi bộ ba đích $Y$:
 \begin{equation}
-\text{score}(Y) = \frac{\sum_{t=1}^{|Y|} \log P(y_t \mid Y_{<t}, X)}{\left(\frac{5 + |Y|}{6}\right)^{\alpha}},
+\mathcal{L}_{\text{SFT}}(\theta) = -\frac{1}{|Y|} \sum_{t=1}^{|Y|} \log \pi_\theta(y_t \mid \text{prompt}(X), Y_{<t}).
 \end{equation}
-với $(k{=}4, \alpha{=}0.6)$ cho Base và $(k{=}5, \alpha{=}0.8)$ cho Improved.
 
-\subsection{Bài 2: Fine-tuning Pretrained LLM dưới 3B (Tổng quan)}
-Hướng song song (Thành viên 2 \& 3 trong \texttt{src/llm/}) dùng \texttt{Qwen2.5-1.5B-Instruct} ($1,54\text{B} < 3\text{B}$) \cite{qwen2024qwen25}, SFT bằng QLoRA 4-bit ($r{=}16, \alpha{=}32$) chỉ tính loss phần trả lời (mask \texttt{-100} phần prompt) và hậu huấn luyện GRPO/DPO \cite{rafailov2023dpo,shao2024deepseekmath}.
+\subsubsection{Cải tiến bằng Reward-Guided DPO (\textsc{LLM DPO})}
+Do SFT chỉ tối ưu Cross-Entropy từng token nên mô hình vẫn dễ sinh dư bộ ba ảo giác hoặc sai cú pháp. Trong \texttt{src/llm/train\_improved.py}, chúng tôi triển khai \textbf{Reward-Guided DPO} \cite{rafailov2023dpo}:
+\begin{enumerate}
+    \item \textbf{Sinh ứng viên lỗi thật từ SFT}: Lấy 2.500 mẫu train (80\% câu khó $\ge 2$ bộ ba, 20\% câu 1 bộ ba), dùng adapter SFT sinh $G{=}4$ ứng viên mỗi câu ($T{=}0,7$, $p{=}0,9$).
+    \item \textbf{Hàm thưởng kiểm chứng bám sát thước đo}: Chấm từng ứng viên $y$ so với đáp án chuẩn $y^*$ trong $[0, 1]$:
+    \begin{equation}
+    R(y, y^*) = 0{,}7\,\text{F1}(y, y^*) + 0{,}2\,\mathbb{I}_{\text{parse\_ok}}(y) + 0{,}1\,\mathbb{I}_{\text{exact}}(y, y^*).
+    \end{equation}
+    Khi ứng viên tệ nhất $y_l$ có hiệu thưởng $1,0 - R(y_l, y^*) \ge 0,15$ so với đáp án chuẩn $y_w$, ta giữ lại thành cặp sở thích $(X, y_w, y_l)$, thu được \textbf{424 cặp lỗi chất lượng cao}.
+    \item \textbf{DPO tiết kiệm VRAM bằng hai adapter}: Nạp đồng thời adapter \texttt{policy} ($\pi_\theta$, trainable) và bản sao đóng băng \texttt{ref} ($\pi_{\text{ref}}$, SFT gốc) trên \emph{cùng một} base model (chỉ tốn đỉnh 5,11 GB VRAM), tối ưu hàm mất mát DPO ($\beta{=}0,1$, $\text{lr}{=}5\times 10^{-5}$, 1 epoch):
+    \begin{equation}
+    \mathcal{L}_{\text{DPO}}(\theta) = -\mathbb{E}\!\left[\log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w|X)}{\pi_{\text{ref}}(y_w|X)} - \beta \log \frac{\pi_\theta(y_l|X)}{\pi_{\text{ref}}(y_l|X)}\right)\right].
+    \end{equation}
+\end{enumerate}
+Cả \textsc{LLM SFT} và \textsc{LLM DPO} đều dùng cùng chế độ giải mã tham lam (\texttt{num\_beams=1}, \texttt{max\_new\_tokens=220}) khi đánh giá để tách biệt hoàn toàn hiệu quả thuần của DPO.
 
 \subsection{Hợp nhất Đồ thị Tri thức đa văn bản}
-Toàn bộ bộ ba dự đoán được đưa qua \texttt{src/kg.py} để chuẩn hóa, loại trùng cạnh $(s, p, o)$, tính số thành phần liên thông và xuất JSON/GraphML cùng đồ thị con.
+Toàn bộ bộ ba dự đoán trên tập test được hợp nhất qua \texttt{src/kg.py}: chuẩn hóa khoảng trắng, loại trùng các cạnh $(s, p, o)$ kèm thống kê tần suất xuất hiện theo tài liệu, tính toán thành phần liên thông và xuất đồ thị dạng JSON/GraphML cùng ảnh đồ thị con quanh thực thể trung tâm.
 
 % ==============================================================================
 % V. THỰC NGHIỆM VÀ KẾT QUẢ (EXPERIMENTS & RESULTS)
 % ==============================================================================
 \section{Thực nghiệm và Kết quả}
 
-\subsection{Tập dữ liệu và Cài đặt thực nghiệm}
-Đánh giá trên tập \textsc{WebNLG+ 2020} tiếng Anh (\texttt{GEM/web\_nlg}) \cite{castroferreira2020webnlg} đảo chiều Text-to-Triples (Bảng~\ref{tab:dataset}). Tập test gồm 19 miền: 16 miền đã gặp (966 mẫu) và \textbf{3 miền mới chưa gặp} (\emph{Film}: 264, \emph{MusicalWork}: 290, \emph{Scientist}: 259; tổng 813 mẫu, 45,7\%).
+\subsection{Bộ dữ liệu và Thiết lập thực nghiệm}
+Chúng tôi thực nghiệm trên bộ dữ liệu \textsc{WebNLG+ 2020} tiếng Anh chính thức (\texttt{GEM/web\_nlg}) \cite{castroferreira2020webnlg}, đảo chiều thành Text-to-Triples (Bảng~\ref{tab:dataset}). Tập test gồm 19 miền: 16 miền đã gặp lúc train (966 mẫu) và \textbf{3 miền chưa từng gặp} (\emph{Film}: 264, \emph{MusicalWork}: 290, \emph{Scientist}: 259; 813 mẫu, chiếm 45,7\%).
 
 \begin{table}[t]
 \centering
-\caption{Thống kê tập dữ liệu \textsc{WebNLG+ 2020} sau đảo chiều Text-to-Triples (\texttt{data/processed/stats.json}).}
+\caption{Thống kê bộ dữ liệu \textsc{WebNLG+ 2020} tiếng Anh đảo chiều (\texttt{data/processed/stats.json}).}
 \label{tab:dataset}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-\textbf{Tập} & \textbf{Số mẫu} & \textbf{Bộ ba} & \textbf{1 / 2 / $\ge$3} & \textbf{Miền} & \textbf{Quan hệ} & \textbf{TB/Max từ} \\
+\textbf{Tập} & \textbf{Mẫu} & \textbf{Bộ ba} & \textbf{1 / 2 / $\ge$3} & \textbf{Miền} & \textbf{QH} & \textbf{TB/Max từ} \\
 \midrule
 Train & 35.426 & 104.799 & 7.686 / 6.948 / 20.792 & 16 & 372 & 19,8 / 72 \\
 Val   & 1.667  & 4.841   & 403 / 313 / 951        & 16 & 290 & 19,7 / 60 \\
@@ -177,110 +198,147 @@ Test  & 1.779  & 5.639   & 369 / 349 / 1.061      & 19 & 220 & 22,0 / 80 \\
 \end{tabular}
 \end{table}
 
-Cả hai bản Bài 1 chạy với \texttt{seed=42}, $\text{max\_len}=256$, \texttt{batch\_size=32}, 30 epoch, FP16 AMP trên 1 GPU \textbf{NVIDIA L4 (22,03 GB VRAM)} trên Google Colab. Toàn bộ 12/12 unit test (gồm kiểm tra Causal Mask không rò rỉ và Padding Mask = 0) đều đạt trước khi huấn luyện. Checkpoint tốt nhất được lưu theo validation loss (Epoch 15 cho Base, Epoch 21 cho Improved).
+Mọi thực nghiệm đều cố định \texttt{seed=42} và vượt qua toàn bộ 14/14 unit test (gồm kiểm tra causal mask, padding mask, mask loss $-100$ phần prompt và chấm thưởng DPO). Hai mô hình Bài 1 chạy 30 epoch ($\text{batch\_size}=32$, FP16 AMP) trên GPU \textbf{NVIDIA L4 (22,03 GB)}; hai mô hình Bài 2 chạy \texttt{bfloat16} trên GPU \textbf{NVIDIA A100-SXM4-80GB} (SFT: 3 epoch, batch hiệu dụng 32, $\text{lr}{=}2\times 10^{-4}$; DPO: 1 epoch trên 424 cặp, batch hiệu dụng 16, $\text{lr}{=}5\times 10^{-5}$).
 
-\subsection{Kết quả định lượng tổng thể}
-Bảng~\ref{tab:main_results} tổng hợp kết quả trên tập test cùng số tham số, thời gian train và đỉnh VRAM; Hình~\ref{fig:loss} vẽ đường cong Loss qua 30 epoch. Lưu ý với \textsc{Transformer Improved} dùng label smoothing ($\epsilon{=}0.1, V{=}16.000$), đáy lý thuyết của Cross-Entropy là $H_{\min} \approx 1,293$; mức best val loss $1,3778$ chỉ cách đáy lý thuyết $0,085$ và hội tụ rất mượt, không bị dao động mạnh ở các epoch cuối như Base.
+\subsection{Kết quả định lượng tổng hợp}
+Bảng~\ref{tab:main_results} tổng hợp toàn bộ chỉ số đánh giá, số lượng tham số, thời gian huấn luyện và đỉnh VRAM của cả bốn mô hình. Hình~\ref{fig:loss} và Hình~\ref{fig:llm_loss} minh họa quá trình hội tụ của Bài 1 và Bài 2.
 
 \begin{table*}[t]
 \centering
-\caption{Kết quả tổng thể trên tập test \textsc{WebNLG+ 2020} ($n=1.779$, khớp toàn bộ bộ ba, loại trùng, bất biến thứ tự).}
+\caption{Kết quả tổng hợp trên tập test \textsc{WebNLG+ 2020} ($n=1.779$, khớp chính xác toàn bộ bộ ba, loại trùng, bất biến thứ tự).}
 \label{tab:main_results}
 \begin{tabular}{@{}lccccccccc@{}}
 \toprule
-\textbf{Mô hình} & \textbf{Tham số} & \textbf{Micro P} & \textbf{Micro R} & \textbf{Micro F1} & \textbf{Macro F1} & \textbf{Exact-Set} & \textbf{Lỗi Parse} & \textbf{Train (p)} & \textbf{VRAM (GB)} \\
+\textbf{Mô hình} & \textbf{Tham số (Train)} & \textbf{Micro P} & \textbf{Micro R} & \textbf{Micro F1} & \textbf{Macro F1} & \textbf{Exact-Set} & \textbf{Lỗi cú pháp} & \textbf{TG (ph)} & \textbf{VRAM (GB)} \\
 \midrule
-Transformer Base (Từ đầu)     & 67,95M & 21,09\% & 23,60\% & 22,27\% & 19,34\% & 4,10\%  & 0,17\% & 61,66 & 3,76 \\
-Transformer Improved (Từ đầu) & \textbf{52,82M} & \textbf{29,46\%} & \textbf{30,04\%} & \textbf{29,75\%} & \textbf{24,83\%} & \textbf{10,40\%} & \textbf{0,00\%} & 70,27 & 4,18 \\
+Transformer Base (Từ đầu)     & 67,95M (100\%) & 21,09\% & 23,60\% & 22,27\% & 19,34\% & 4,10\%  & 0,17\% & 61,66  & 3,76 \\
+Transformer Improved (Từ đầu) & 52,82M (100\%) & 29,46\% & 30,04\% & 29,75\% & 24,83\% & 10,40\% & \textbf{0,00\%} & 70,27  & 4,18 \\
 \midrule
-Qwen2.5-1.5B SFT (QLoRA)*     & 1,54B (LoRA) & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} \\
-Qwen2.5-1.5B + RL Improved*   & 1,54B (LoRA) & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} & \emph{TBD} \\
+Qwen2.5-1.5B SFT (LoRA bf16)  & 1,56B (18,46M) & 42,22\% & 46,60\% & 44,30\% & 43,47\% & 25,18\% & 1,41\% & 204,23 & 6,35 \\
+Qwen2.5-1.5B + DPO (Cải tiến) & 1,56B (18,46M) & \textbf{44,43\%} & \textbf{47,53\%} & \textbf{45,93\%} & \textbf{45,12\%} & \textbf{26,64\%} & 1,41\% & 62,71* & 5,11 \\
 \bottomrule
-\multicolumn{10}{@{}l}{\footnotesize *Hai dòng Bài 2 chờ ghép số liệu từ TV2 \& TV3 chấm bằng cùng pipeline \texttt{scripts/run\_eval.py}.}
+\multicolumn{10}{@{}l}{\footnotesize *Thời gian DPO bao gồm bước sinh 4 ứng viên/câu trên 2.500 mẫu train + huấn luyện DPO 1 epoch từ adapter SFT tốt nhất.}
 \end{tabular}
 \end{table*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.94\textwidth]{figures/fig1_loss_curves.png}
-\caption{Đường cong Training và Validation Loss qua 30 epoch: (a) \textsc{Transformer Base} (CE chuẩn, best Epoch 15: 0,1142); (b) \textsc{Transformer Improved} (Label-Smoothed CE $\epsilon{=}0,1$, đáy $\approx 1,293$, best Epoch 21: 1,3778).}
+\includegraphics[width=0.92\textwidth]{figures/fig1_loss_curves.png}
+\caption{Đường Train và Validation Cross-Entropy Loss qua 30 epoch của Bài 1: (a) \textsc{Transformer Base} (CE chuẩn, tốt nhất Epoch 15: 0,1142); (b) \textsc{Transformer Improved} (Label-Smoothed CE $\epsilon{=}0,1$, sàn lý thuyết $\approx 1,293$, tốt nhất Epoch 21: 1,3778).}
 \label{fig:loss}
 \end{figure*}
 
-Dù dùng \textbf{ít hơn 22,3\% tham số} ($52,82\text{M}$ so với $67,95\text{M}$), \textsc{Transformer Improved} vượt trội hoàn toàn trên mọi chỉ số: \textbf{+7,48 điểm \% Micro F1} ($22,27\% \to 29,75\%$, tăng $33,6\%$ tương đối), \textbf{+5,49 điểm \% Macro F1}, \textbf{gấp 2,54$\times$ Exact-Set Accuracy} ($4,10\% \to 10,40\%$), và \textbf{0,00\% lỗi định dạng}.
-
-\subsection{Phân tích phân tầng theo số bộ ba và miền (Seen vs. Unseen)}
-Bảng~\ref{tab:stratified} và Hình~\ref{fig:triples}--\ref{fig:domains} phân tích chi tiết theo số bộ ba và miền dữ liệu.
-
-\begin{table}[t]
+\begin{figure*}[t]
 \centering
-\caption{Phân tầng Micro F1 (\%) và Exact-Set (\%) theo số bộ ba và miền Seen/Unseen trên tập test.}
+\includegraphics[width=0.92\textwidth]{figures/fig6_llm_training.png}
+\caption{Quá trình hội tụ Bài 2 trên \texttt{Qwen2.5-1.5B-Instruct}: (a) SFT 3 epoch đạt Validation Loss tốt nhất $0,0227$ ở Epoch 3; (b) Reward-Guided DPO giảm mượt loss ($0,6902 \to 0,6501$) đồng thời nâng độ chính xác phân biệt sở thích từ $56,3\%$ lên $66,7\%$ sau 27 bước tối ưu.}
+\label{fig:llm_loss}
+\end{figure*}
+
+Từ Bảng~\ref{tab:main_results}, có ba bước nhảy vọt rõ rệt:
+\begin{itemize}
+    \item \textbf{Trong Bài 1}: Dù giảm \textbf{22,3\% tham số} ($52,82\text{M}$ so với $67,95\text{M}$), \textsc{Transformer Improved} tăng \textbf{+7,48 điểm \% Micro F1} ($22,27\% \to 29,75\%$), tăng \textbf{2,54$\times$ Exact-Set} ($4,10\% \to 10,40\%$) và đạt \textbf{0,00\%} lỗi định dạng.
+    \item \textbf{Từ Bài 1 sang Bài 2}: Tinh chỉnh \texttt{Qwen2.5-1.5B-Instruct} bằng LoRA SFT tăng mạnh \textbf{+14,55 điểm \% Micro F1} ($29,75\% \to 44,30\%$), \textbf{+18,64 điểm \% Macro F1} và gấp \textbf{2,42$\times$ Exact-Set} ($10,40\% \to 25,18\%$).
+    \item \textbf{Trong Bài 2 (SFT $\to$ DPO)}: Reward-Guided DPO cải thiện \emph{mọi} chỉ số trích xuất: \textbf{+2,21 điểm \% Micro Precision} ($42,22\% \to 44,43\%$), \textbf{+0,93 điểm \% Recall}, \textbf{+1,63 điểm \% Micro F1} ($44,30\% \to 45,93\%$), \textbf{+1,65 điểm \% Macro F1} và \textbf{+1,46 điểm \% Exact-Set} ($25,18\% \to 26,64\%$), giảm 245 lỗi dự đoán thừa ($3.597 \to 3.352$ FP) đồng thời tăng thêm 52 bộ ba đúng ($2.628 \to 2.680$ TP).
+\end{itemize}
+
+\subsection{Phân tích phân tầng theo Số bộ ba và Chuyển dịch Miền}
+Bảng~\ref{tab:stratified} cùng Hình~\ref{fig:triples}--\ref{fig:domains} đối chiếu chi tiết cả bốn mô hình theo độ phức tạp văn bản và miền đã gặp/chưa gặp.
+
+\begin{table*}[t]
+\centering
+\caption{Phân tầng Full-Triple Micro F1 (\%) và Exact-Set (\%) của cả bốn mô hình trên tập test \textsc{WebNLG+ 2020} ($n=1.779$).}
 \label{tab:stratified}
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}lrcccc@{}}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrcccccccc@{}}
 \toprule
-\multirow{2}{*}{\textbf{Nhóm con}} & \multirow{2}{*}{\textbf{$n$}} & \multicolumn{2}{c}{\textbf{Trans. Base}} & \multicolumn{2}{c}{\textbf{Trans. Improved}} \\
-\cmidrule(lr){3-4}\cmidrule(lr){5-6}
- & & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} \\
+\multirow{2}{*}{\textbf{Nhóm phân tầng}} & \multirow{2}{*}{\textbf{$n$}} & \multicolumn{2}{c}{\textbf{Trans. Base}} & \multicolumn{2}{c}{\textbf{Trans. Improved}} & \multicolumn{2}{c}{\textbf{LLM SFT}} & \multicolumn{2}{c}{\textbf{LLM DPO}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+ & & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} & \textbf{Micro F1} & \textbf{Exact} \\
 \midrule
-1 Bộ ba      & 369   & 1,79  & 2,17  & \textbf{3,48}  & \textbf{3,52}  \\
-2 Bộ ba      & 349   & 17,71 & 10,32 & \textbf{24,42} & \textbf{21,20} \\
-$\ge$3 Bộ ba & 1.061 & 25,02 & 2,73  & \textbf{33,19} & \textbf{9,24}  \\
+1 Bộ ba       & 369   & 1,79  & 2,17  & 3,48  & 3,52  & 31,50 & 33,88 & \textbf{34,34} & \textbf{36,59} \\
+2 Bộ ba       & 349   & 17,71 & 10,32 & 24,42 & 21,20 & 45,00 & 34,38 & \textbf{46,81} & \textbf{35,82} \\
+$\ge$3 Bộ ba  & 1.061 & 25,02 & 2,73  & 33,19 & 9,24  & 45,26 & 19,13 & \textbf{46,76} & \textbf{20,17} \\
 \midrule
-Miền đã gặp (16)   & 966 & 39,10 & 7,56 & \textbf{50,87} & \textbf{18,94} \\
-Miền chưa gặp (3)  & 813 & 0,35  & 0,00 & \textbf{0,75}  & \textbf{0,25}  \\
+Miền đã gặp (16)  & 966 & 39,10 & 7,56 & 50,87 & 18,94 & 63,33 & 37,47 & \textbf{64,86} & \textbf{39,23} \\
+Miền chưa gặp (3) & 813 & 0,35  & 0,00 & 0,75  & 0,25  & 18,90 & 10,58 & \textbf{20,51} & \textbf{11,69} \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.90\textwidth]{figures/fig2_triple_count_f1.png}
-\caption{So sánh Micro F1 và Exact-Set Accuracy theo nhóm số bộ ba ($1, 2, \ge 3$) trên tập test \textsc{WebNLG+ 2020}.}
+\includegraphics[width=0.92\textwidth]{figures/fig2_triple_count_f1.png}
+\caption{So sánh Full-Triple Micro F1 và Exact-Set Accuracy theo số bộ ba ($1, 2, \ge 3$) của cả bốn mô hình trên tập test \textsc{WebNLG+ 2020}.}
 \label{fig:triples}
 \end{figure*}
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.96\textwidth]{figures/fig3_seen_unseen_domains.png}
-\caption{(a) Khoảng cách tổng quát hóa giữa miền Seen và Unseen; (b) Micro F1 trên cả 19 miền (* là 3 miền mới: \emph{Film}, \emph{MusicalWork}, \emph{Scientist}).}
+\caption{(a) Khả năng tổng quát hóa Miền đã gặp và Miền chưa gặp của cả bốn mô hình; (b) Micro F1 chi tiết trên 19 miền (* đánh dấu 3 miền mới: \emph{Film}, \emph{MusicalWork}, \emph{Scientist}).}
 \label{fig:domains}
 \end{figure*}
 
-Trên 16 \textbf{miền đã gặp} ($n{=}966$), \textsc{Transformer Improved} đạt \textbf{50,87\% Micro F1} ($+11,77$ điểm \% so với Base) và \textbf{18,94\% Exact-Set} ($2,51\times$), trong đó 5 miền vượt mốc 80\% F1: \emph{Monument} (\textbf{92,05\%}), \emph{Company} (\textbf{88,66\%}), \emph{Politician} (\textbf{80,79\%}), \emph{Building} (\textbf{80,31\%}) và \emph{Food} (\textbf{80,20\%}).
+Trên 16 \textbf{miền đã gặp} ($n{=}966$), \textsc{LLM DPO} đạt \textbf{64,86\% Micro F1} và \textbf{39,23\% Exact-Set}, vượt mốc 90\% Micro F1 trên bốn miền: \emph{ComicsCharacter} (\textbf{92,96\%}), \emph{Monument} (\textbf{92,53\%}), \emph{Politician} (\textbf{90,82\%}) và \emph{Company} (\textbf{90,63\%}), đồng thời cải thiện rất mạnh so với SFT ở \emph{MeanOfTransportation} ($+10,06$ điểm \% lên 62,21\%), \emph{Airport} ($+8,46$ điểm \% lên 63,98\%) và \emph{WrittenWork} ($+6,73$ điểm \% lên 37,14\%). Ấn tượng nhất là trên 3 \textbf{miền chưa gặp} ($n{=}813$), \textsc{LLM DPO} đạt \textbf{20,51\% Micro F1} (\emph{Scientist}: 34,94\%, \emph{Film}: 26,37\%, \emph{MusicalWork}: 3,97\%) — \textbf{gấp 27,3$\times$} so với \textsc{Transformer Improved} ($0,75\%$).
 
-\subsection{Hợp nhất Đồ thị Tri thức (KG)}
-Khi hợp nhất 1.779 văn bản test qua \texttt{src/kg.py}: \textsc{Transformer Base} gom 6.411 bộ ba thô thành 2.145 cạnh duy nhất (giảm $66,5\%$) trên 1.644 đỉnh và 57 thành phần liên thông. \textsc{Transformer Improved} tạo ra KG sạch và liên kết tốt hơn rõ rệt với \textbf{1.931} cạnh duy nhất (loại 3.952 bộ ba trùng, $67,2\%$), \textbf{1.247} đỉnh và chỉ \textbf{28} thành phần liên thông (cụm lớn nhất 1.171 đỉnh; đỉnh trung tâm: \texttt{United\_States}, bậc 79; Hình~\ref{fig:kg}).
+\subsection{Xây dựng Đồ thị Tri thức đa văn bản}
+Hợp nhất toàn bộ bộ ba dự đoán từ 1.779 văn bản test qua \texttt{src/kg.py} giúp loại bỏ 58--67\% cạnh trùng lặp xuyên văn bản ở cả bốn mô hình:
+\begin{itemize}
+    \item \textsc{Transformer Base}: 6.411 bộ ba thô $\to$ 2.145 cạnh duy nhất (giảm $66,5\%$), 1.644 đỉnh, 57 thành phần liên thông.
+    \item \textsc{Transformer Improved}: 5.883 thô $\to$ 1.931 cạnh duy nhất (giảm $67,2\%$), 1.247 đỉnh, 28 thành phần (Hình~\ref{fig:kg}a).
+    \item \textsc{LLM SFT}: 6.227 thô $\to$ 2.611 cạnh duy nhất (giảm $58,1\%$), 1.592 đỉnh, 27 thành phần.
+    \item \textsc{LLM DPO}: 6.035 thô $\to$ \textbf{2.509} cạnh duy nhất (giảm $58,4\%$, gộp 3.526 trùng lặp), \textbf{1.448} đỉnh và chỉ còn \textbf{19} thành phần liên thông (thành phần lớn nhất: 1.339 đỉnh; đỉnh trung tâm: \texttt{Mermaid\_(song)} bậc 67, \texttt{United\_States} bậc 60; Hình~\ref{fig:kg}b).
+\end{itemize}
+So với \textsc{LLM SFT}, \textsc{LLM DPO} cắt bớt 102 cạnh nhiễu/ảo giác và giảm độ phân mảnh đồ thị từ 27 xuống còn 19 thành phần liên thông, đồng thời bao phủ nhiều thực thể miền mới hơn hẳn Bài 1.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig5_kg_subgraph.png}
-\caption{Đồ thị con KG quanh thực thể trung tâm \texttt{United\_States} trích xuất từ dự đoán của \textsc{Transformer Improved}.}
+\begin{minipage}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig5_kg_subgraph.png}
+\centerline{\footnotesize (a) KG của \textsc{Transformer Improved} (tâm \texttt{United\_States})}
+\end{minipage}
+\hfill
+\begin{minipage}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig7_llm_kg_subgraph.png}
+\centerline{\footnotesize (b) KG của \textsc{LLM DPO} (tâm \texttt{Mermaid\_(song)})}
+\end{minipage}
+\caption{Đồ thị con quanh thực thể trung tâm từ KG hợp nhất trên toàn bộ 1.779 văn bản test \textsc{WebNLG+ 2020}.}
 \label{fig:kg}
-\end{figure}
+\end{figure*}
 
-\subsection{Đánh giá định tính}
-Bảng~\ref{tab:qual} minh họa ca trích xuất khớp 100\% nhiều bộ ba chồng lấn và hai ca lỗi điển hình (ảo giác thực thể học vẹt và miền chưa gặp).
+\subsection{Ví dụ định tính tiêu biểu}
+Bảng~\ref{tab:qual} đối chiếu trực tiếp đầu ra của \textsc{Transformer Improved} và \textsc{LLM DPO} trên cùng các mẫu test đại diện cho miền đã gặp, thực thể mới và miền chưa gặp.
 
 \begin{table*}[t]
 \centering
-\caption{Các ví dụ định tính điển hình từ tập test \textsc{WebNLG+ 2020} (\textsc{Transformer Improved}).}
+\caption{So sánh định tính các mẫu tiêu biểu trên tập test \textsc{WebNLG+ 2020} (\textsc{Transformer Improved} vs.\ \textsc{LLM DPO}).}
 \label{tab:qual}
-\begin{tabular}{@{}p{0.27\textwidth}p{0.31\textwidth}p{0.34\textwidth}@{}}
+\begin{tabular}{@{}p{0.25\textwidth}p{0.27\textwidth}p{0.21\textwidth}p{0.21\textwidth}@{}}
 \toprule
-\textbf{Văn bản tiếng Anh (Miền)} & \textbf{Bộ ba đáp án chuẩn} & \textbf{Dự đoán mô hình \& Phân tích} \\
+\textbf{Văn bản tiếng Anh (Miền)} & \textbf{Bộ ba đáp án (Gold)} & \textbf{Transformer Improved} & \textbf{LLM DPO (Qwen2.5-1.5B)} \\
 \midrule
 \emph{``185 centimetre tall Aleksandr Prudnikov played for the Otkrytiye Arena based FC Spartak, Moscow.''} (\textbf{Athlete}, Đã gặp) &
-\texttt{(Aleksandr\_Prudnikov, club, FC\_Spartak\_Moscow)}; \texttt{(Aleksandr\_Prudnikov, height, 185.0 (centimetres))}; \texttt{(FC\_Spartak\_Moscow, ground, Otkrytiye\_Arena)} &
-\textbf{Khớp trọn vẹn 100\% (Exact-Set):} Sinh đúng cả 3 bộ ba chồng lấn, đúng định dạng đơn vị số và nối đúng cầu thực thể \texttt{FC\_Spartak\_Moscow}. \\
+\texttt{(Aleksandr\_Prudnikov, club, FC\_Spartak\_Moscow)}; \texttt{(..., height, 185.0 (centimetres))}; \texttt{(FC\_Spartak\_Moscow, ground, Otkrytiye\_Arena)} &
+\textbf{Khớp tuyệt đối (100\%):} Trích xuất đủ 3 bộ ba chồng lấn chính xác từng ký tự. &
+\textbf{Khớp tuyệt đối (100\%):} Trích xuất đủ 3 bộ ba chồng lấn chính xác từng ký tự. \\
 \midrule
-\emph{``Ciudad Ayala is a city with population density and population of 1604 and 1777539 respectively, where the leader is called the City Manager\dots''} (\textbf{City}, Miền quen / Thực thể lạ) &
-\texttt{(Ciudad\_Ayala, governmentType, Council-manager\_government)}; \texttt{(Ciudad\_Ayala, leaderTitle, "City Manager")}; \texttt{(Ciudad\_Ayala, populationDensity, 1604.0)}; \dots\ (5 bộ ba) &
-\textbf{Ảo giác do học vẹt thực thể train:} Nhận đúng quan hệ miền \emph{City} (\texttt{leaderTitle}, \texttt{populationDensity}) nhưng thay thế bằng thực thể quen trong train (\texttt{Atlantic\_City,\_New\_Jersey}) thay vì sao chép thực thể mới \texttt{Ciudad\_Ayala}. \\
+\emph{``Ciudad Ayala is a city with population density and population of 1604 and 1777539 respectively, where the leader is called the City Manager\dots''} (\textbf{City}, Miền đã gặp / Thực thể mới) &
+\texttt{(Ciudad\_Ayala, governmentType, Council-manager\_government)}; \texttt{(..., leaderTitle, "City Manager")}; \texttt{(..., populationDensity, 1604.0)}; \dots &
+\textbf{Học vẹt thực thể:} Thay thế bằng thực thể train \texttt{Atlantic\_City,\_New\_Jersey} và số liệu sai (0\% F1). &
+\textbf{Gần khớp tuyệt đối:} Chép đúng \texttt{Ciudad\_Ayala}, \texttt{"City Manager"} và số liệu; chỉ lệch nhẹ từ (\texttt{democracy} vs.\ \texttt{government}). \\
+\midrule
+\emph{``MotorSport Vision is located in the city of Fawkham.''} (\textbf{Airport}, Đã gặp) &
+\texttt{(MotorSport\_Vision, city, Fawkham)} &
+Thay thế bằng thực thể sân bay đã học. &
+\textbf{Lệch nhẹ tên quan hệ:} Sinh \texttt{(MotorSport\_Vision, location, Fawkham)} — đúng nghĩa nhưng bị 0 điểm dưới Strict Match. \\
 \midrule
 \emph{``Olga Bondareva died on December 9, 1991.''} (\textbf{Scientist}, Miền mới) &
 \texttt{(Olga\_Bondareva, deathDate, 1991-12-09)} &
-\textbf{Lỗi ngoài phân phối (OOD):} Dự đoán \texttt{(Abner\_(footballer), maidenFlight, 2014-01-09)} do cả thực thể \texttt{Olga\_Bondareva} và quan hệ \texttt{deathDate} chưa từng xuất hiện lúc train. \\
+\textbf{Sụp đổ ngoài phân phối:} Sinh \texttt{(Abner\_(footballer), maidenFlight, 2014-01-09)}. &
+\textbf{Tổng quát hóa Zero-Shot:} Chép chuẩn \texttt{Olga\_Bondareva}, \texttt{deathDate} và ngày ISO \texttt{1991-12-09}. \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -289,69 +347,52 @@ Bảng~\ref{tab:qual} minh họa ca trích xuất khớp 100\% nhiều bộ ba c
 % VI. THẢO LUẬN VÀ PHÂN TÍCH LỖI (DISCUSSION & ERROR ANALYSIS)
 % ==============================================================================
 \section{Thảo luận và Phân tích lỗi}
-Hình~\ref{fig:errors} thống kê 6 nhóm lỗi tự động trên toàn bộ 1.779 mẫu kiểm thử.
+Hình~\ref{fig:errors} thống kê 6 nhóm lỗi tự động trên toàn bộ 1.779 mẫu test của cả bốn mô hình, còn Bảng~\ref{tab:entity_overlap} phân tích mối tương quan giữa tỷ lệ thực thể đã gặp trong tập train và Micro F1.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig4_error_breakdown.png}
-\caption{Phân bố số mẫu mắc từng nhóm lỗi trên tập test (1.779 mẫu) giữa \textsc{Transformer Base} và \textsc{Transformer Improved}.}
+\caption{Phân bố 6 nhóm lỗi trên toàn bộ 1.779 mẫu test của cả bốn mô hình.}
 \label{fig:errors}
 \end{figure}
 
 \begin{table}[!t]
 \centering
-\caption{Tương quan giữa tỷ lệ bộ ba test có thực thể đã gặp trong \texttt{train} và Micro F1 của \textsc{Transformer Improved} trên các miền Seen tiêu biểu.}
+\caption{Tương quan giữa tỷ lệ bộ ba có cặp $(s, o)$ đã gặp trong tập \texttt{train} và Micro F1 trên các miền đã gặp tiêu biểu.}
 \label{tab:entity_overlap}
 \setlength{\tabcolsep}{3.5pt}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lrrr@{}}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-\textbf{Miền Seen tiêu biểu} & \textbf{$n$} & \textbf{Bộ ba thực thể quen} & \textbf{Imp.\ Micro F1} \\
+\textbf{Miền đã gặp} & \textbf{$n$} & \textbf{Thực thể đã gặp} & \textbf{Trans. Imp.} & \textbf{LLM DPO} \\
 \midrule
-Monument / Company & 46 / 66 & 100,0\% / 99,0\% & 92,05\% / 88,66\% \\
-Politician / Building / Food & 29 / 46 / 46 & 100,0\% & 80,20\%--80,79\% \\
-Astronaut / University & 82 / 90 & 68,1\% / 60,4\% & 59,77\% / 56,54\% \\
-Airport / Artist & 95 / 109 & 43,4\% / 27,4\% & 35,22\% / 22,25\% \\
-WrittenWork & 43 & 9,9\% & 9,76\% \\
-CelestialBody / City & 49 / 83 & 0,0\% / 0,0\% & 0,00\% / 0,00\% \\
+Monument / Company & 46 / 66 & 100,0\% / 99,0\% & 92,05\% / 88,66\% & \textbf{92,53\%} / \textbf{90,63\%} \\
+Politician / Building / Food & 29 / 46 / 46 & 100,0\% & 80,20--80,79\% & \textbf{81,82--90,82\%} \\
+Astronaut / University & 82 / 90 & 68,1\% / 60,4\% & 59,77\% / 56,54\% & \textbf{80,77\%} / 51,56\% \\
+Airport / Artist & 95 / 109 & 43,4\% / 27,4\% & 35,22\% / 22,25\% & \textbf{63,98\%} / \textbf{28,88\%} \\
+WrittenWork & 43 & 9,9\% & 9,76\% & \textbf{37,14\%} \\
+CelestialBody / City & 49 / 83 & 0,0\% / 0,0\% & 0,00\% / 0,00\% & \textbf{38,91\%} / \textbf{24,54\%} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 \begin{enumerate}
-    \item \textbf{Điểm nghẽn miền chưa gặp (Unseen Domains)}: Khoảng cách từ \textbf{50,87\%} Micro F1 trên miền đã gặp xuống \textbf{0,75\%} trên 3 miền mới (\emph{Film}: $0,12\%$, \emph{MusicalWork}: $0,47\%$, \emph{Scientist}: $1,75\%$) là nguyên nhân sai số lớn nhất. Do 3 miền này chiếm tới 45,7\% tập test và chứa nhiều quan hệ DBpedia mới hoàn toàn, Transformer học từ đầu không thể suy diễn zero-shot.
-    \item \textbf{Học vẹt thực thể train trên thực thể lạ}: Ngay trong 16 miền đã gặp, \textsc{WebNLG+ 2020} đưa vào rất nhiều \emph{thực thể mới chưa từng có trong train}. Khi đo tỷ lệ bộ ba test có cả $(s, o)$ từng xuất hiện trong \texttt{train.jsonl}, ta thấy tương quan gần như tuyến tính 1--1 với Micro F1 (Bảng~\ref{tab:entity_overlap}): nhóm miền có 99--100\% thực thể quen đạt tới \textbf{72,24\%--92,05\%} F1 (\emph{Monument}: 92,05\%, \emph{Company}: 88,66\%); nhóm trùng một phần giảm tương ứng (\emph{Astronaut}: 68,1\% $\to$ 59,77\%; \emph{Airport}: 43,4\% $\to$ 35,22\%; \emph{WrittenWork}: 9,9\% $\to$ 9,76\%); còn hai miền có 0\% thực thể trùng train (\emph{City}, \emph{CelestialBody}) tụt về \textbf{0,00\%} F1. Như Bảng~\ref{tab:qual} minh họa, mô hình thường truy hồi thực thể quen thuộc trong train (\texttt{Atlantic\_City,\_New\_Jersey}) thay vì sao chép thực thể mới (\texttt{Ciudad\_Ayala}) do thiếu cơ chế pointer/copy tường minh.
-    \item \textbf{Số lượng bộ ba và quan hệ chồng lấn}: Nhóm 1 bộ ba có F1 thấp nhất ($3,48\%$) vì tỷ lệ lớn câu 1 bộ ba trong test rơi vào miền/thực thể mới, trong khi câu $\ge 3$ bộ ba ở miền quen đạt $33,19\%$ F1. Tuy vậy, lỗi quan hệ chồng lấn vẫn cao (1.238 mẫu ở Improved, giảm từ 1.345 ở Base) và Exact-Set giảm từ $21,20\%$ (2 bộ ba) xuống $9,24\%$ ($\ge 3$ bộ ba) do chỉ cần thiếu 1 cạnh là mất điểm tuyệt đối.
-    \item \textbf{Hiệu quả cải tiến kiến trúc}: \textsc{Transformer Improved} giảm tổng số câu lỗi từ 1.706 xuống 1.594, giảm đồng thời lỗi thiếu bộ ba ($1.658 \to 1.515$), ảo giác ($1.660 \to 1.503$), nhầm quan hệ ($15 \to 11$) và xóa sạch lỗi định dạng ($3 \to 0$). Weight tying kết hợp label smoothing hạn chế overfit trên 35k mẫu, còn RoPE và SwiGLU cải thiện rõ rệt khả năng căn chỉnh nhiều bộ ba.
-    \item \textbf{Giới hạn Transformer học từ đầu so với Pretrained LLM}: Transformer tự huấn luyện đạt độ chính xác cao trên miền quen (tới $92,05\%$ F1 ở \emph{Monument}) và cú pháp hoàn hảo ($0,00\%$ lỗi parse), nhưng không thể tổng quát zero-shot trước thực thể/quan hệ mới. Pretrained LLM dưới 3B (Bài 2) giải quyết trực diện điểm nghẽn này nhờ khả năng sao chép thực thể và tri thức ngôn ngữ tiền huấn luyện.
+    \item \textbf{Học vẹt thực thể vs.\ Sao chép từ ngữ cảnh}: Bảng~\ref{tab:entity_overlap} chỉ ra sự khác biệt cốt lõi giữa Bài 1 và Bài 2. Với \textsc{Transformer Improved}, Micro F1 tỷ lệ gần như 1-1 với tỷ lệ thực thể đã gặp, sụp đổ về \textbf{0,00\%} ở \emph{City} và \emph{CelestialBody} (0\% thực thể đã gặp). Ngược lại, \textsc{LLM DPO} kế thừa khả năng sao chép trực tiếp thực thể mới từ câu đầu vào, đạt \textbf{38,91\%} ở \emph{CelestialBody} (SFT: 46,29\%) và \textbf{24,54\%} ở \emph{City}.
+    \item \textbf{Vì sao Strict F1 tổng dừng ở ngưỡng $\sim$46\%}: Dù \textsc{LLM DPO} đạt \textbf{64,86\%} trên miền đã gặp, 45,7\% tập test thuộc ba miền chưa gặp với các tên quan hệ DBpedia hoàn toàn mới (\emph{vd.}, \texttt{doctoralAdvisor}, \texttt{cinematography}, \texttt{recordLabel}) không được cung cấp trong prompt. Dưới tiêu chí khớp chính xác từng ký tự, những dự đoán \emph{gần đúng} (\texttt{location} thay vì \texttt{city}; \texttt{wrong\_entity}: 751, \texttt{wrong\_predicate}: 333) bị phạt đồng thời cả FP lẫn FN — rõ nhất ở miền \emph{MusicalWork} (3,97\% F1).
+    \item \textbf{Cơ chế cải thiện của Reward-Guided DPO}: Mô hình SFT có xu hướng sinh dư ($\text{Precision}=42,22\% < \text{Recall}=46,60\%$; 3.597 FP). Huấn luyện DPO trên 424 cặp lỗi thật giúp kìm hãm trực tiếp bộ ba ảo giác ($1.303 \to 1.269$ mẫu dính lỗi thừa; giảm 245 FP), kéo Precision tăng \textbf{+2,21 điểm \%} đồng thời tăng cả Recall ($+0,93$ điểm \%) trên cả miền đã gặp ($+1,53$ điểm \%) lẫn miền chưa gặp ($+1,61$ điểm \%).
+    \item \textbf{Đánh đổi về tính ổn định định dạng}: \textsc{Transformer Improved} đạt \textbf{0,00\%} lỗi định dạng nhờ bộ từ vựng đóng 16k gọn nhẹ, trong khi hai mô hình LLM còn 25 mẫu lỗi (1,41\%, tập trung ở câu $\ge 3$ bộ ba) do vòng lặp tham lam chạm trần 220 token — lỗi này có thể khắc phục dễ dàng bằng \texttt{repetition\_penalty} hoặc giải mã ràng buộc.
+    \item \textbf{Đánh đổi Chi phí tính toán và Hiệu năng}: Bài 1 chỉ cần $\sim$70 phút trên GPU L4 (4,18 GB VRAM, 52,8M tham số) và hoạt động xuất sắc trong miền đóng ($>80\%$ F1 ở 5 miền), trong khi Bài 2 cần GPU A100 và tổng tham số lớn hơn $30\times$ (1,56B, dù chỉ train 18,5M tham số với 5,1--6,3 GB VRAM) để mở khóa năng lực tổng quát hóa zero-shot sang miền và thực thể mới.
 \end{enumerate}
 
 % ==============================================================================
 % VII. KẾT LUẬN (CONCLUSION)
 % ==============================================================================
 \section{Kết luận}
-Báo cáo đã triển khai trọn vẹn hệ thống trích xuất Text-to-Triples và hợp nhất Đồ thị Tri thức trên \textsc{WebNLG+ 2020}, tự cài đặt 100\% Transformer Encoder--Decoder (\textsc{Base} và \textsc{Improved}) cùng khung đánh giá và hợp nhất KG thống nhất. Thực nghiệm chứng minh tổ hợp Pre-LN, RMSNorm, SwiGLU, RoPE, Weight Tying và Label Smoothing nâng Micro F1 từ \textbf{22,27\%} lên \textbf{29,75\%} ($+7,48$ điểm \%, đạt \textbf{50,87\%} trên miền đã gặp) và tăng Exact-Set Accuracy gấp \textbf{2,54$\times$} ($4,10\% \to 10,40\%$) dù dùng \textbf{ít hơn 22,3\% tham số} và đạt \textbf{0,00\%} lỗi định dạng; bước hợp nhất đa văn bản loại bỏ $67,2\%$ trùng lặp tạo KG gọn gồm 1.931 cạnh. Hướng mở rộng tiếp theo gồm tích hợp cơ chế copy/constrained decoding và hoàn tất đối sánh với mô hình LLM dưới 3B tinh chỉnh bằng QLoRA SFT và GRPO/DPO.
+Chúng tôi đã xây dựng và đánh giá toàn diện pipeline trích xuất Text-to-Triples và hợp nhất Đồ thị Tri thức đa văn bản trên \textsc{WebNLG+ 2020} qua bốn mô hình thuộc hai hướng tiếp cận. Ở Bài 1, việc tích hợp Pre-LN, RMSNorm, SwiGLU, RoPE, chia sẻ trọng số và label smoothing vào Transformer huấn luyện từ đầu nâng Micro F1 từ \textbf{22,27\%} lên \textbf{29,75\%} ($+7,48$ điểm \%, đạt \textbf{50,87\%} trên miền đã gặp) và tăng Exact-Set lên \textbf{2,54$\times$} với \textbf{ít hơn 22,3\% tham số} cùng \textbf{0,00\%} lỗi cú pháp. Ở Bài 2, tinh chỉnh \texttt{Qwen2.5-1.5B-Instruct} ($1,56\text{B} < 3\text{B}$) bằng LoRA \texttt{bf16} kết hợp mask loss phần prompt nâng Micro F1 lên \textbf{44,30\%}, và hậu huấn luyện \textbf{Reward-Guided DPO} trên 424 cặp lỗi tự sinh tiếp tục đẩy toàn bộ chỉ số lên \textbf{45,93\%} Micro F1, \textbf{45,12\%} Macro F1, \textbf{26,64\%} Exact-Set, \textbf{64,86\%} miền đã gặp và \textbf{20,51\%} miền chưa gặp (gấp $27,3\times$ so với học từ đầu), hợp nhất thành KG gồm 2.509 cạnh duy nhất với chỉ 19 thành phần liên thông. Hướng phát triển tiếp theo bao gồm chuẩn hóa thứ tự bộ ba đích, áp dụng giải mã phạt lặp/Self-Consistency để triệt tiêu vòng lặp tham lam, và bổ sung lược đồ quan hệ (ontology) cho các miền mới.
 
-\section*{Tái lập thực nghiệm và Phân công nhóm}
-Toàn bộ mã nguồn, file cấu hình YAML, kiểm thử, hình vẽ và notebook Colab được công bố tại \url{https://github.com/dxbang1383/NLP_KG}. Bảng~\ref{tab:team} tóm tắt phân công 3 thành viên.
-
-\begin{table}[!htbp]
-\centering
-\caption{Phân công nhiệm vụ giữa 3 thành viên trong nhóm.}
-\label{tab:team}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}p{0.26\columnwidth}p{0.68\columnwidth}@{}}
-\toprule
-\textbf{Thành viên} & \textbf{Module \& Sản phẩm phụ trách} \\
-\midrule
-\textbf{Đỗ Xuân Bằng} & Lõi dùng chung (\texttt{src/data.py}, \texttt{evaluate.py}, \texttt{kg.py}, \texttt{utils.py}); Bài 1 Transformer từ đầu (\texttt{src/transformer/}, Base \& Improved), unit test, chạy GPU Colab, vẽ biểu đồ 300 DPI và báo cáo IEEE Bài 1. \\
-\textbf{Đặng Trung Hiếu} & Bài 2 Pretrained LLM <3B SFT Baseline (\texttt{src/llm/train\_sft.py}, QLoRA, completion-only loss) và phần báo cáo Bài 2 Baseline. \\
-\textbf{Nguyễn Đức Tuấn} & Bài 2 cải tiến sau SFT (\texttt{src/llm/train\_improved.py}, GRPO/DPO), ghép nối tổng hợp và biên tập bản báo cáo cuối. \\
-\bottomrule
-\end{tabular}
-\end{table}
+\section*{Tính tái lập}
+Toàn bộ mã nguồn, cấu hình YAML, 14 unit test, kịch bản đánh giá, biểu đồ 300 DPI và các notebook Colab đã chạy được công khai tại \url{https://github.com/dxbang1383/NLP_KG}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
