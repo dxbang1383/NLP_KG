@@ -1,0 +1,82 @@
+{
+  "run_name": "llm_sft_base",
+  "variant": "sft_base",
+  "seed": 42,
+  "pretrained_name": "Qwen/Qwen2.5-1.5B-Instruct",
+  "load_in_4bit": false,
+  "compute_dtype": "torch.bfloat16",
+  "prompt_template": {
+    "system": "You are an expert Knowledge Graph extraction system. Extract all factual (subject, predicate, object) triples from the given English text strictly in the format: <subj> subject <rel> predicate <obj> object, separated by <sep>. Output only the triples with no extra explanation.",
+    "user": "Text: {text}\nTriples:"
+  },
+  "max_seq_length": 384,
+  "completion_only_loss": true,
+  "peft_config": {
+    "method": "lora",
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
+  },
+  "training_config": {
+    "epochs": 3,
+    "batch_size": 4,
+    "grad_accum_steps": 8,
+    "effective_batch_size": 32,
+    "learning_rate": 0.0002,
+    "warmup_ratio": 0.05
+  },
+  "decoding_config": {
+    "do_sample": false,
+    "num_beams": 1,
+    "max_new_tokens": 220
+  },
+  "hardware": {
+    "os": "Linux 6.6.159+",
+    "python_version": "3.13.18",
+    "processor": "x86_64",
+    "cpu_count": 12,
+    "cuda_available": true,
+    "gpu_count": 1,
+    "gpus": [
+      {
+        "index": 0,
+        "name": "NVIDIA A100-SXM4-80GB",
+        "vram_gb": 79.25
+      }
+    ],
+    "torch_version": "2.14.1+cu130",
+    "cuda_version": "13.0"
+  },
+  "parameters": {
+    "total_params": 1562179072,
+    "trainable_params": 18464768,
+    "trainable_percent": 1.182
+  },
+  "best_epoch": 3,
+  "best_val_loss": 0.02266,
+  "train_losses": [
+    0.074,
+    0.01937,
+    0.00807
+  ],
+  "val_losses": [
+    0.0328,
+    0.02355,
+    0.02266
+  ],
+  "runtime": {
+    "elapsed_seconds": 12254.01,
+    "elapsed_minutes": 204.23,
+    "peak_vram_gb": 6.345
+  },
+  "best_adapter_dir": "outputs/checkpoints/llm_sft_base/best_adapter"
+}
